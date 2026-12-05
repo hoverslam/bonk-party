@@ -1,0 +1,914 @@
+# Stomp War — Design Document
+
+An original browser game inspired by **Mario War** (Samuele Poletto, DOS, 2002): up to four players on one screen, stomping on each other's heads until one is left standing. The game runs in a browser on a TV or monitor, and players use their phones as controllers. Everything ships as one small Docker image that can be hosted as a web app anywhere.
+
+---
+
+## 1. Goals
+
+- Play like the original Mario War's single game mode: each player has a number of lives, and the last player with lives left wins.
+- 4 player slots. Empty slots are filled by CPU bots.
+- Phones are the controllers: scan a QR code on the TV, and no app install is needed.
+- Power-ups from item boxes.
+- Unreal Tournament-style kill-streak announcer, with replaceable sound slots.
+- 5 levels at launch.
+- Chiptune music.
+- One Docker image with no external services, no database and no runtime dependencies.
+- Runs on low-end hosts (512 MB RAM, weak CPU) and on the Fire TV Cube's Silk browser.
+
+---
+
+## 2. What is taken from the original
+
+Only gameplay ideas are taken from Mario War. The name, characters, graphics, sounds, music and levels are this game's own or come from the CC0 packs in section 11 (see section 17).
+
+| Original Mario War gameplay | This game |
+|---|---|
+| 4 characters, one screen, no scrolling | Same |
+| Kill by jumping on an opponent's head | Same |
+| Each player has a set number of lives; the last one standing wins | Same (the only mode) |
+| Players spawn by dropping out of doors | Players spawn with a "materialize" effect (Pixel Adventure's *Appearing* animation) |
+| The screen "crunches" when someone dies | Same, can be switched off |
+| Levels wrap around at the screen edges | Same, horizontal and optional vertical wrap per level |
+| Items | Not documented for the original. Power-ups are an addition, modeled on Super Mario War. |
+
+---
+
+## 3. Game rules
+
+### 3.1 Match flow
+
+1. **Lobby.** The TV shows the QR code, the room code and four player slots. Phones join, and the first phone to join is the **host**.
+2. **Setup.** The host picks the level and settings on their phone (see 3.7). Empty slots show "CPU".
+3. **Countdown.** The announcer counts "3, 2, 1, Go!". Players can't move until "Go!".
+4. **Round.** Players play until one is left (see 3.5).
+5. **Round results.** Shows the winner, kills, deaths and best streak for 5 seconds.
+6. **Next round or match end.** If someone reached the number of round wins needed, the match results are shown and everyone returns to the lobby.
+
+**Pausing and ending early**
+
+- **Pause:** the host can pause at any time during a round. The TV dims the arena and shows "PAUSED". Only the host can resume. After resuming, a short "3, 2, 1" countdown runs before play continues.
+- **End match:** the host can end the match from the pause screen. The TV shows the match results so far, then everyone returns to the lobby.
+- **All humans leave:** if no human phone is connected for 30 seconds during a match (the same grace period as a single disconnect, see 12.3), the match ends and the TV returns to the lobby. Bots never play on alone.
+
+### 3.2 Lives and deaths
+
+- Every player starts each round with **L lives** (host setting, default 5, range 1–10).
+- A player loses a life when they:
+  - get stomped,
+  - are hit by an opponent's projectile (fireball or spiked ball),
+  - touch a hazard (spikes, saw),
+  - fall off the bottom of a level without vertical wrap.
+- Getting killed by a hazard or falling out counts as a death with no killer. No one gets a kill for it.
+- At 0 lives a player is out for the rest of the round and becomes a ghost spectator: semi-transparent and unable to interact.
+
+### 3.3 Stomping
+
+- **Kill rule:** player A kills player B when A is moving downward and A's feet were at or above B's head in the previous frame, with a 4-pixel tolerance.
+- **Bounce:** after a stomp, A bounces up. Holding Jump gives a full bounce, letting go gives a short one.
+- **Sides:** players who run into each other push apart without damage.
+- **From below:** hitting a player from below bumps them up slightly, and the player below stops rising. Nobody dies.
+- If two players stomp the same victim in the same frame, the one whose feet are higher gets the kill.
+
+### 3.4 Respawning
+
+- 1.5 seconds after a death (with lives left), the player reappears at a spawn point.
+- The spawn point is chosen at random from the points farthest away from all living opponents.
+- After spawning the player is **invulnerable for 2 seconds** and blinks. They can still stomp others during this time.
+- Power-ups are lost on death.
+
+### 3.5 Winning
+
+- The round ends when only one player has lives left. That player wins the round.
+- If the last players die in the same frame, the round is a **draw** and nobody gets a round win.
+- **Match:** first to *W* round wins (host setting: 1, 2, 3 or 5; default 2).
+
+### 3.6 Death effects
+
+- The dead character plays its *Hit* animation, bounces up and falls off the bottom of the screen. This is the classic Mario-style death, not instant disappearance.
+- **Screen crunch:** the arena briefly squashes vertically and shakes (about 150 ms).
+- The killer gets a small "+1" pop-up. The victim's phone vibrates (Android only, iPhones don't support vibration from websites).
+
+### 3.7 Host settings
+
+| Setting | Options | Default |
+|---|---|---|
+| Level | 1–5, or Random each round | Random |
+| Lives | 1–10 | 5 |
+| Rounds to win | 1, 2, 3, 5 | 2 |
+| CPU players | Fill to 4, Off | Fill to 4 |
+| Power-ups | Off, Few, Normal, Many | Normal |
+| CPU difficulty | Easy, Normal, Hard | Normal |
+| Announcer | On, Off | On |
+| Announcer pack | `default` and any other installed pack (8.2) | `default` |
+| Music | On, Off | On |
+| Screen crunch | On, Off | On |
+
+---
+
+## 4. Physics and feel
+
+- The simulation runs at a **fixed 60 updates per second**, separate from the drawing rate. Slow devices then drop frames without the game slowing down.
+- The game uses **32-pixel tiles**, the same as Super Mario War, so Super Mario War's movement numbers can be used directly as starting values. All values will be tuned by feel during development.
+- The Pixel Adventure characters are 32 × 32 frames with a visible body of about 21–25 × 26–30 pixels, close to Super Mario War's 22 × 25 player. That's why 32-pixel tiles fit: with 16-pixel tiles the characters would be almost two tiles tall and the arena would feel cramped.
+
+| Value | Starting value (px per update) |
+|---|---|
+| Walk speed | 4.0 |
+| Acceleration | 0.5 |
+| Ground friction | 0.2 |
+| Air friction | 0.06 |
+| Jump speed | 9.6 (a little above SMW's 9.0, see below) |
+| Gravity | 0.40 |
+| Speed cap on early jump release | 5.0 |
+| Max fall speed | 16.0 (a little below SMW's 20 so fast falls can't skip through a 32 px tile) |
+| Player hitbox | 20 × 26 px, bottom-centered in the 32 × 32 frame |
+
+- **Jump height:** a full jump rises 110–120 px (about 3.5 tiles), depending on the order in which the physics code applies speed and gravity. SMW's 9.0 would only give 97–106 px, which leaves no safety margin for the level rules below. Letting go of Jump early gives a short hop (variable jump height).
+- **Level rules that depend on the jump height** (checked automatically for every level, see 15):
+  - a platform is at most **3 rows** above the surface a player jumps from, which needs 96 px;
+  - an item box has at most **3 empty rows** between it and the surface below it, which needs 70 px of head rise (the character is 26 px tall); a box hit only from a trampoline is exempt;
+  - **a full jump must rise at least 109 px (3.4 tiles).** The level check computes the real jump height from the physics values and fails loudly if tuning drops below this, instead of silently breaking routes.
+- **Trampoline:** launches the player about 7 tiles high.
+- **One-way platforms:** players can jump up through them from below. Pressing Down + Jump drops through.
+- **No run button.** Players accelerate to full speed by holding a direction (see section 10).
+
+---
+
+## 5. Power-ups
+
+### 5.1 Item boxes
+
+- Levels place item boxes (`?` in the level files), drawn with Pixel Adventure's boxes.
+- Hitting a box from below plays its *Hit* animation, breaks it and pops out a random power-up.
+- The power-up slides along the ground with gravity, like a Mario mushroom. It disappears after 10 seconds if nobody takes it.
+- Boxes come back after a delay set by the **Power-ups** setting: Few = 30 s, Normal = 15 s, Many = 8 s. Off removes all boxes.
+
+### 5.2 Power-up list
+
+**Passive** power-ups work as soon as you touch them. **Active** power-ups are stored and used with the **Action** button. A player holds at most **one** active power-up, and picking up a new one replaces it.
+
+| Power-up | Type | Effect | Duration | Sprite (`Items/Fruits/`) | Weight |
+|---|---|---|---|---|---|
+| Extra life | Passive | +1 life (max 10, the highest Lives setting) | Instant | `Cherries.png` | 1 |
+| Invincibility | Passive | Touching opponents kills them. Immune to stomps and hazards, but not to falling out. | 8 s | `Pineapple.png` + rainbow flash on the player | 1 |
+| Double jump | Passive | One extra jump in mid-air (uses the character's *Double Jump* animation) | Until death | `Kiwi.png` | 2 |
+| Shield | Passive | Absorbs one hit. The player bounces away instead of dying. | Until hit, max 15 s | `Melon.png` + bubble outline on the player | 2 |
+| Fireball | Active | Action fires a fireball that bounces along the floor. 3 shots. | Until used up | `Orange.png` | 2 |
+| Spiked ball | Active | Carried above the head. Action throws it in an arc, and it rolls for 3 seconds. | 1 throw | `Traps/Spiked Ball/Spiked Ball.png` (28 × 28) | 2 |
+| POW | Active | Action sends a shockwave that **stuns** every opponent standing on the ground for 2 seconds: they can't move or jump and can be stomped. Players in the air are safe. | 1 use | `Strawberry.png` | 1 |
+
+- Each fruit file is an animated strip of 17 frames, 32 × 32 each. `Items/Fruits/Collected.png` (6 frames) plays when any power-up is picked up.
+- `Apple.png` and `Bananas.png` are unused and free for future power-ups.
+
+- **Weight** is the relative chance of that power-up coming out of a box.
+- On pickup, a short text pop-up names the power-up ("FIREBALL!"), and the HUD shows the stored item.
+- **Kills by power-ups count** for kill streaks and multi-kills, the same as stomps. A stomp on a POW-stunned player counts as a normal stomp.
+
+---
+
+## 6. CPU bots
+
+- With **CPU players: Fill to 4** (the default), bots fill every slot no human has joined at the start of a round, so there are always 4 players.
+- With **CPU players: Off**, only humans play. A match needs at least 2 players, so Start stays disabled until a second phone joins.
+- A bot produces the **same input as a phone** (left, right, down, jump, action), so bots follow exactly the same rules as humans.
+- **Navigation:** when a level loads, the game builds a map of all platform surfaces and how to move between them: walking, jumping, dropping down and wrapping around the edges. Bots use this map to find routes.
+- **Behaviors:**
+  - Chase the nearest or weakest opponent and try to get above them.
+  - Get away when an opponent is above them.
+  - Go for item boxes and loose power-ups.
+  - Use stored power-ups when an opponent is in range.
+  - Avoid hazards.
+- **Difficulty** changes reaction time and accuracy:
+
+| Difficulty | Reaction delay | Behavior |
+|---|---|---|
+| Easy | about 300 ms | Sometimes misjudges jumps, rarely uses items |
+| Normal | about 150 ms | Uses items when the chance looks decent |
+| Hard | about 60 ms | Plans jumps to land on heads and uses items well |
+
+- Bots are named "CPU" on the TV and in the HUD.
+- If a human joins during a round, they wait in the lobby list and take over a bot slot at the start of the next round.
+
+---
+
+## 7. Levels
+
+### 7.1 Format
+
+- **In the game, every level is drawn with the Pixel Adventure graphics** (terrain, backgrounds, boxes, traps). The letters and symbols below are only how a level's layout is stored in its file and sketched in this document.
+- The arena is **20 × 15 tiles of 32 × 32 pixels (640 × 480)**, the same grid as Mario War.
+- Each level is a JSON file in `assets/levels/`:
+
+```json
+{
+  "name": "Meadow",
+  "background": "Blue",
+  "terrain": "grass",
+  "platforms": "wood",
+  "music": "level1",
+  "wrapX": true,
+  "wrapY": true,
+  "map": [
+    "....................",
+    "... 15 rows of 20 characters ..."
+  ],
+  "saws": [{ "path": [[9, 12], [4, 12], [15, 12]], "speed": 1.0 }]
+}
+```
+
+**Map characters**
+
+| Char | Meaning |
+|---|---|
+| `.` | Empty |
+| `#` | Solid ground |
+| `=` | One-way platform (jump up through it, Down + Jump to drop) |
+| `?` | Item box |
+| `S` | Spawn point (it marks the empty tile above a surface) |
+| `^` | Spikes (deadly) |
+| `T` | Trampoline |
+| `F` | Falling platform (drops 0.5 s after being stood on, returns after 4 s) |
+| `*` | Saw start position. The saw's route is listed in `saws`. |
+
+- **Terrain style** chooses which block of `Terrain/Terrain (16x16).png` draws the ground. Each style is a 3 × 3 set of 16-pixel pieces (corners, edges, middle). Every 32-pixel ground tile is drawn as 2 × 2 of these pieces, picked automatically from the neighboring tiles, so maps don't need to specify edges or corners.
+
+| `terrain` | Look | Cells in the terrain sheet (16 px grid: columns, rows) |
+|---|---|---|
+| `grass` | Green grass on brown dirt | columns 6–8, rows 0–2 |
+| `autumn` | Orange leaves on red-brown dirt | columns 6–8, rows 4–6 |
+| `candy` | Pink frosting on sandy dirt | columns 6–8, rows 8–10 |
+
+- **Platform style** chooses the thin strip used for one-way platforms (`=`). Each strip is 16 × 5 pixels in three pieces (left end, middle, right end), drawn at the top of the tile.
+
+| `platforms` | Look | Cells in the terrain sheet |
+|---|---|---|
+| `gold` | Gold strip with studs | columns 17–19, row 0 |
+| `wood` | Brown wooden plank | columns 17–19, row 1 |
+| `chain` | Grey metal chain | columns 17–19, row 2 |
+
+- **Objects in a 32-pixel tile:**
+  - Spikes (`^`): two copies of the 16 × 16 spike sprite side by side, on the tile's floor.
+  - Trampoline (`T`): the 28 × 28 sprite, centered on the tile's floor.
+  - Item box (`?`): the 28 × 24 sprite, centered in the tile.
+  - Falling platform (`F`): one 32 × 10 sprite per tile, at the top of the tile.
+  - Saw (`*`): the 38 × 38 sprite centered on its path, with `Traps/Saw/Chain.png` dots drawn along the path so players can see where it goes.
+- `wrapX` lets players leave one side of the screen and come back on the other. `wrapY` does the same for top and bottom. When `wrapY` is off, falling out of the bottom kills.
+
+### 7.2 Starter levels
+
+Every route in these layouts follows the level rules in section 4: platforms are at most 3 rows apart, every item box can be hit from below (the center box in Spike Pit from the trampolines), and every spawn point can reach every other one. Fine-tuning happens once the game is playable.
+
+**Level 1: Meadow.** Simple warm-up level. Falling into the center gap brings you back in from the top.
+Settings: `wrapX: true`, `wrapY: true`. Background: `Blue.png`. Terrain: `grass`. Platforms: `wood`. Music: Chiptune Adventures *Stage 1*.
+
+```
+....................
+....................
+....................
+........S...........
+......======........
+....................
+.S.......?.......S..
+====..........======
+....................
+....................
+...?...=====....?...
+....................
+.S..............S...
+########....########
+########....########
+```
+
+**Level 2: Twin Towers.** Two tall towers split the arena into an inner fighting pit and outer lanes. The tower tops are the high ground.
+Settings: `wrapX: true`, `wrapY: false`. Background: `Brown.png`. Terrain: `autumn`. Platforms: `wood`. Music: Retro Game Music Pack *Level 1*.
+
+```
+....................
+...?............?...
+....................
+...S...........S....
+..####........####..
+...##..........##...
+...##..........##...
+==.##...====...##.==
+...##..........##...
+...##..........##...
+==.##==..?...==##.==
+...##..........##...
+.S.##..S....S..##.S.
+####################
+####################
+```
+
+**Level 3: Sky Islands.** No floor. Falling off the bottom brings you back in at the top, so fights keep going in a loop.
+Settings: `wrapX: true`, `wrapY: true`. Background: `Purple.png`. Terrain: `candy`. Platforms: `gold`. Music: Chiptune Adventures *Stage 2*.
+
+```
+....................
+....................
+....................
+.........?..........
+..S...........S.....
+.####........####...
+....................
+........====........
+..?............?....
+.....==....==.......
+....................
+.S......S......S....
+####...####...####..
+....................
+....................
+```
+
+**Level 4: Spike Pit.** The floor is covered in spikes, except two trampolines in the middle. The trampolines launch you into the center item box.
+Settings: `wrapX: true`, `wrapY: false`. Background: `Gray.png`. Terrain: `autumn`. Platforms: `chain`. Music: Retro Game Music Pack *Level 2*.
+
+```
+....................
+....................
+.........S..........
+...?....====....?...
+....................
+.S................S.
+=====..........=====
+....................
+.....S...?....S.....
+....====....====....
+....................
+S..................S
+##................##
+##^^^^^^TT^^^^^^^^##
+####################
+```
+
+**Level 5: Sawmill.** One saw moves up and down through the middle, and another runs along the ground. The middle platforms fall when you stand on them.
+Settings: `wrapX: true`, `wrapY: false`. Background: `Yellow.png`. Terrain: `grass`. Platforms: `chain`. Music: Retro Game Music Pack *Level 3*. Saws: one moving vertically on column 9 between rows 1 and 9, one moving horizontally on row 12 between columns 4 and 15.
+
+```
+....................
+....................
+....................
+..S..............S..
+.====..........====.
+....................
+S.....?..*...?.....S
+==................==
+....................
+....................
+.....FFF....FFF.....
+....................
+.S.......*........S.
+####################
+####################
+```
+
+---
+
+## 8. Kill streaks and announcer
+
+### 8.1 Two kinds of streaks
+
+The system works like Unreal Tournament's:
+
+- **Multi-kill:** kills made within **4 seconds** of the previous kill.
+- **Spree:** kills made in a row **without dying**. The count resets on death.
+
+| Event ID | Trigger | On-screen text |
+|---|---|---|
+| `first_blood` | First kill of the round | FIRST BLOOD |
+| `double_kill` | Multi-kill 2 | DOUBLE KILL |
+| `multi_kill` | Multi-kill 3 | MULTI KILL |
+| `ultra_kill` | Multi-kill 4 | ULTRA KILL |
+| `monster_kill` | Multi-kill 5 or more | MONSTER KILL |
+| `killing_spree` | Spree 3 | KILLING SPREE |
+| `rampage` | Spree 5 | RAMPAGE |
+| `dominating` | Spree 7 | DOMINATING |
+| `unstoppable` | Spree 9 | UNSTOPPABLE |
+| `godlike` | Spree 11 or more | GODLIKE |
+| `spree_ended` | A player on a spree of 3+ dies | SPREE ENDED BY (killer), or SPREE ENDED when a hazard or a fall did it |
+| `countdown_3`, `countdown_2`, `countdown_1` | Round start | 3, 2, 1 |
+| `go` | Round start | GO! |
+| `round_win` | Round won | (player) WINS THE ROUND |
+| `match_win` | Match won | (player) WINS! |
+
+- All thresholds are configurable in `assets/announcer/streaks.json`.
+- **Only one announcer sound plays at a time.** If one kill triggers several events, the highest-priority one plays: multi-kill first, then spree, then first blood. At most one more sound can be queued behind it.
+- **On-screen text is always shown**, even when the sound file is missing or the announcer is off.
+
+### 8.2 Sound placeholders
+
+Every event above has a sound slot. Your own recordings go in later.
+
+```
+assets/announcer/
+  streaks.json          thresholds
+  default/
+    pack.json           maps each event ID to a file name
+    first_blood.wav     placeholder
+    double_kill.wav     placeholder
+    ...
+```
+
+- **Placeholders** are short chiptune stingers copied from the sound-effect pack and renamed to the event ID. They get more exciting as the streak grows, so you can tell the events apart before the real voice lines exist. Paths are inside the pack's main folder, *The Essential Retro Video Game Sound Effects Collection [512 sounds] By Juhani Junkala*.
+
+| Event ID | Placeholder file | Length |
+|---|---|---|
+| `first_blood` | `General Sounds/Fanfares/sfx_sounds_fanfare2.wav` | 0.28 s |
+| `double_kill` | `General Sounds/Coins/sfx_coin_double1.wav` | 0.21 s |
+| `multi_kill` | `General Sounds/Coins/sfx_coin_cluster2.wav` | 0.41 s |
+| `ultra_kill` | `General Sounds/Coins/sfx_coin_cluster7.wav` | 0.54 s |
+| `monster_kill` | `General Sounds/Coins/sfx_coin_cluster8.wav` | 0.93 s |
+| `killing_spree` | `General Sounds/Positive Sounds/sfx_sounds_powerup3.wav` | 0.42 s |
+| `rampage` | `General Sounds/Positive Sounds/sfx_sounds_powerup11.wav` | 0.45 s |
+| `dominating` | `General Sounds/Positive Sounds/sfx_sounds_powerup14.wav` | 0.51 s |
+| `unstoppable` | `General Sounds/Positive Sounds/sfx_sounds_powerup12.wav` | 0.61 s |
+| `godlike` | `General Sounds/Positive Sounds/sfx_sounds_powerup1.wav` | 0.84 s |
+| `spree_ended` | `General Sounds/Negative Sounds/sfx_sounds_negative2.wav` | 0.76 s |
+| `countdown_3`, `countdown_2`, `countdown_1` | `General Sounds/Simple Bleeps/sfx_sounds_Blip5.wav` | 0.11 s |
+| `go` | `General Sounds/Menu Sounds/sfx_menu_select2.wav` | 0.31 s |
+| `round_win` | `General Sounds/Fanfares/sfx_sounds_fanfare3.wav` | 0.29 s |
+| `match_win` | `General Sounds/Fanfares/sfx_sounds_fanfare1.wav` | 0.52 s |
+- **Replacing a sound:** put a file with the same name in the pack folder, or point `pack.json` at a different file name.
+- **Formats:** `.ogg`, `.mp3` or `.wav`. Sound only plays on the TV, and all three formats work in Chromium-based browsers like the Fire TV's Silk.
+- **Missing or broken files** are skipped silently, and only the text is shown.
+- **More packs:** add another folder next to `default/` (for example `assets/announcer/myvoice/`). The host picks the pack with the *Announcer pack* setting (3.7).
+- **Without rebuilding the image:** mount a folder over `/app/assets/announcer`. See section 13.
+
+---
+
+## 9. Audio
+
+### 9.1 Sound effects
+
+All sound effects come from **"512 Sound Effects (8-bit style)"** by Juhani Junkala / SubspaceAudio (CC0). Paths are inside the pack's main folder. The choices are recorded in `assets/sfx/sfx.json`, so any sound can be swapped by changing one line.
+
+The files were chosen by category, name and length. Listen to them once the game runs, and swap any that don't feel right.
+
+| Event | File | Length |
+|---|---|---|
+| Jump | `Movement/Jumping and Landing/sfx_movement_jump1.wav` | 0.14 s |
+| Double jump | `Movement/Jumping and Landing/sfx_movement_jump10.wav` | 0.11 s |
+| Stomp (land on a head) | `General Sounds/Impacts/sfx_sounds_impact5.wav` | 0.14 s |
+| Death (stomped or hit) | `Movement/Falling Sounds/sfx_sounds_falling1.wav` | 0.80 s |
+| Hazard death (spikes, saw) | `General Sounds/Negative Sounds/sfx_sounds_damage1.wav` | 0.17 s |
+| Out of lives | `General Sounds/Negative Sounds/sfx_sounds_negative1.wav` | 1.45 s |
+| Spawn (materialize) | `Movement/Portals and Transitions/sfx_movement_portal5.wav` | 0.88 s |
+| Item box hit | `General Sounds/Impacts/sfx_sounds_impact1.wav` | 0.09 s |
+| Power-up appears | `General Sounds/Positive Sounds/sfx_sounds_powerup5.wav` | 0.23 s |
+| Power-up collected | `General Sounds/Coins/sfx_coin_single2.wav` | 0.17 s |
+| Extra life | `General Sounds/Positive Sounds/sfx_sounds_powerup16.wav` | 0.70 s |
+| Invincibility starts | `General Sounds/Positive Sounds/sfx_sounds_powerup7.wav` | 0.66 s |
+| Fireball | `Weapons/Single Shot Sounds/sfx_weapon_singleshot2.wav` | 0.13 s |
+| Throw (spiked ball) | `Weapons/Melee/sfx_wpn_sword1.wav` | 0.11 s |
+| Shield breaks | `General Sounds/Negative Sounds/sfx_sounds_damage2.wav` | 0.14 s |
+| POW | `Explosions/Short/sfx_exp_short_hard2.wav` | 0.49 s |
+| Stunned by POW | `General Sounds/Weird Sounds/sfx_sound_nagger2.wav` | 0.28 s |
+| Trampoline | `Movement/Jumping and Landing/sfx_movement_jump6.wav` | 0.46 s |
+| Falling platform starts to drop | `General Sounds/Interactions/sfx_sounds_interaction1.wav` | 0.12 s |
+| Round over | `General Sounds/Weird Sounds/sfx_sound_refereewhistle.wav` | 0.37 s |
+| Player joins (TV) | `General Sounds/Menu Sounds/sfx_menu_select1.wav` | 0.35 s |
+| Player leaves (TV) | `General Sounds/Negative Sounds/sfx_sounds_error2.wav` | 0.26 s |
+| Host changes a setting (TV) | `General Sounds/Menu Sounds/sfx_menu_move1.wav` | 0.04 s |
+
+### 9.2 Music
+
+Looping chiptune music by **Juhani Junkala** (CC0) from two packs:
+- *Chiptune Adventures* (the "4 Chiptunes (Adventure)" download), already OGG files.
+- *Retro Game Music Pack* (the "5 Chiptunes (Action)" download). It contains WAV files only, about 50 MB in total. They are converted to OGG for the game (see 11.5).
+
+The files go in `assets/music/` under short names and are assigned in `assets/music/music.json`.
+
+| When | Track | File in the game | Length |
+|---|---|---|---|
+| Start screen ("Press OK") | Retro Game Music Pack — *Title Screen* | `title.ogg` | 0:11 |
+| Lobby | Chiptune Adventures — *4. Stage Select* | `lobby.ogg` | 0:21 |
+| Level 1: Meadow | Chiptune Adventures — *1. Stage 1* | `level1.ogg` | 0:41 |
+| Level 2: Twin Towers | Retro Game Music Pack — *Level 1* | `level2.ogg` | 1:14 |
+| Level 3: Sky Islands | Chiptune Adventures — *2. Stage 2* | `level3.ogg` | 0:56 |
+| Level 4: Spike Pit | Retro Game Music Pack — *Level 2* | `level4.ogg` | 1:13 |
+| Level 5: Sawmill | Retro Game Music Pack — *Level 3* | `level5.ogg` | 1:22 |
+| Deciding round (a player is one round win away from winning the match) | Chiptune Adventures — *3. Boss Fight* | `deciding.ogg` | 1:12 |
+| Match results | Retro Game Music Pack — *Ending* | `ending.ogg` | 0:45 |
+
+- All tracks loop. After a round ends, the music fades out under the round-over whistle and the round-win fanfare. The next round's track starts at its countdown.
+- Music volume is lower than the effects and the announcer by default, so kills and announcer lines stay audible.
+- The host can switch music off in the settings (3.7).
+
+### 9.3 Audio rules
+
+- Sound plays **only on the TV**. Phones stay silent apart from vibration.
+- The TV page asks for one OK press on the remote before starting, because browsers block sound until the user interacts with the page. The same press switches the page to fullscreen.
+- Separate volume levels for sound effects, announcer and music, set in `assets/audio.json`.
+
+---
+
+## 10. Controls
+
+### 10.1 Phone controller
+
+The phone is used in landscape, with both thumbs.
+
+```
++-------------------------------------------------+
+|  [P2 Ninja Frog]  ♥♥♥♥  [Fireball x3]    28 ms   |
+|                                                 |
+|   ┌───┐  ┌───┐                    ┌───┐         |
+|   │ ◀ │  │ ▶ │              (B)   │ A │         |
+|   └───┘  └───┘            ACTION  │JUMP│        |
+|        ┌───┐                      └───┘         |
+|        │ ▼ │                                    |
+|        └───┘                                    |
++-------------------------------------------------+
+```
+
+| Button | Function |
+|---|---|
+| ◀ ▶ | Move. Holding a direction accelerates to full speed. |
+| ▼ | Hold with Jump to drop through one-way platforms |
+| A — Jump | Jump. Hold for a full jump, tap for a short hop. Also the full bounce after a stomp. |
+| B — Action | Use the stored power-up: fire, throw or POW |
+
+- **Multi-touch:** several buttons can be held at once, for example ▶ + A for a running jump.
+- **Large touch areas:** each button's touch area is larger than its drawing, so near-misses still count.
+- **Top bar:** shows your character, lives, stored power-up and connection lag.
+- **Feedback:**
+  - Vibration on death and on getting a kill (Android).
+  - The screen flashes red on death and shows "Respawning…".
+- **Keep-awake:** the phone screen stays on during a match. This uses the Wake Lock feature where available (HTTPS) and a fallback trick on plain `http://`.
+
+### 10.2 Why there is an Action button
+
+- The original Mario War's controls aren't documented. As a pure stomping game it most likely needed only left, right and jump.
+- Super Mario War, which added power-ups, uses six controls: left, right, jump, down, "turbo" (run, fire, pick up and throw) and "power-up" (use a stored item).
+- This game has power-ups that you fire or throw, so it needs **one extra button**: **Action**.
+- Two-thumb phone play can't comfortably hold a run button while also moving and jumping. So this game has **no run button**: holding a direction is enough to reach full speed.
+
+### 10.3 Keyboard (development and testing)
+
+The TV page also accepts keyboard input so the game can be tested without phones:
+
+| Player | Keys |
+|---|---|
+| P1 | Arrow keys, Z = jump, X = action |
+| P2 | A/D/S, J = jump, K = action |
+
+---
+
+## 11. Art and screen layout
+
+### 11.1 Graphics: Pixel Adventure 1
+
+**Pixel Adventure 1** by Pixel Frog: CC0 on itch.io (listed as CC-BY 4.0 on OpenGameArt, so the game credits the author either way). All paths below are inside the zip's `Free/` folder.
+
+**The four characters, one per player slot:**
+
+| Slot | Character folder | HUD color |
+|---|---|---|
+| P1 | `Main Characters/Ninja Frog/` | Green |
+| P2 | `Main Characters/Mask Dude/` | Orange |
+| P3 | `Main Characters/Pink Man/` | Pink |
+| P4 | `Main Characters/Virtual Guy/` | Blue |
+
+- Each character has its own look, so the game doesn't need palette swaps.
+- A colored arrow above each character's head, plus their HUD panel, shows which slot they are.
+
+**Character animations** (the same files in each character folder; all frames are 32 × 32 and play at 20 frames per second):
+
+| Game state | File | Frames |
+|---|---|---|
+| Standing | `Idle (32x32).png` | 11 |
+| Running | `Run (32x32).png` | 12 |
+| Rising | `Jump (32x32).png` | 1 |
+| Falling | `Fall (32x32).png` | 1 |
+| Double jump | `Double Jump (32x32).png` | 6 |
+| Dying, stunned | `Hit (32x32).png` | 7 |
+
+**Everything else used from the pack:**
+
+| Game need | File | Size per frame |
+|---|---|---|
+| Spawn (materialize) | `Main Characters/Appearing (96x96).png` | 96 × 96, 7 frames |
+| Out of lives (vanish) | `Main Characters/Desappearing (96x96).png` | 96 × 96, 7 frames |
+| Ground | `Terrain/Terrain (16x16).png` (styles in 7.1) | 16 × 16 pieces |
+| One-way platforms | `Terrain/Terrain (16x16).png` (styles in 7.1) | 16 × 5 pieces |
+| Level backgrounds | `Background/Blue.png`, `Brown.png`, `Purple.png`, `Gray.png`, `Yellow.png` | 64 × 64, tiled and slowly scrolling |
+| Lobby background | `Background/Green.png` | 64 × 64 |
+| Item box | `Items/Boxes/Box1/Idle.png`, `Hit (28x24).png`, `Break.png` | 28 × 24 (hit: 3 frames) |
+| Power-ups | `Items/Fruits/*.png` (see 5.2) | 32 × 32, 17 frames |
+| Pickup sparkle | `Items/Fruits/Collected.png` | 32 × 32, 6 frames |
+| Spikes | `Traps/Spikes/Idle.png` | 16 × 16 |
+| Saw | `Traps/Saw/On (38x38).png` and `Traps/Saw/Chain.png` | 38 × 38, 8 frames; chain dot 8 × 8 |
+| Trampoline | `Traps/Trampoline/Idle.png` and `Jump (28x28).png` | 28 × 28, 8 frames when used |
+| Falling platform | `Traps/Falling Platforms/On (32x10).png` and `Off.png` | 32 × 10, 4 frames |
+| Spiked ball power-up | `Traps/Spiked Ball/Spiked Ball.png` | 28 × 28 |
+| Landing and skid dust | `Other/Dust Particle.png` | 16 × 16 |
+| Match-win confetti | `Other/Confetti (16x16).png` | 16 × 16, 6 frames |
+| Screen wipe between rounds | `Other/Transition.png` | 44 × 44 |
+| On-screen text | `Menu/Text/Text (White) (8x10).png` and `Text (Black) (8x10).png` | 8 × 10 per letter |
+
+- **Item boxes:** `Box1` is used. `Box2` and `Box3` look the same apart from color and stay unused.
+- **On-screen text** in the arena, the HUD and the lobby uses the pack's pixel font. It only has capital letters A–Z, digits 0–9 and `. , : ? ! ( ) + -`, with no `/`, `'` or `…`. All pixel-font text is written in capitals with those characters, which is why player names are limited to 8 letters or digits (11.4).
+- **A normal sans-serif web font** is used on the TV for text the pixel font can't show: the join URL under the QR code and connection messages such as "Reconnecting…". Phones use a normal web font everywhere.
+- **Not used:** `20 Enemies.png` and `Hello.png` (preview pictures), `Items/Checkpoints/`, `Menu/Buttons/`, `Menu/Levels/`, `Other/Shadow.png`, and the traps `Arrow`, `Blocks`, `Fan`, `Fire`, `Platforms`, `Rock Head`, `Spike Head` and `Sand Mud Ice`.
+- **Not in the pack:** the fireball, the shield bubble, the POW shockwave, the stun stars and the slot arrows. They will be drawn as small original sprites in the same style.
+
+### 11.2 Resolution and scaling
+
+- **Internal canvas: 960 × 540 pixels (16:9).** It scales by exactly ×2 to 1080p and ×4 to 4K, with smoothing off so pixels stay sharp. Smaller screens (for example 720p) show it at ×1 with black borders.
+- **The arena (640 × 480) sits in the middle.** The two 160-pixel side panels hold the HUD, two players per side. There are 30-pixel margins above and below the arena.
+- **Overscan safety:** all important information stays at least 5% away from the screen edges, because some TVs cut them off.
+
+```
++----------+------------------------------+----------+
+|  P1      |                              |  P2      |
+|  lives   |                              |  lives   |
+|  [item]  |        ARENA 640x480         |  [item]  |
+|----------|        (20x15 tiles)         |----------|
+|  P3      |                              |  P4      |
+|  lives   |                              |  lives   |
+|  [item]  |                              |  [item]  |
++----------+------------------------------+----------+
+```
+
+- Lives are shown as small copies of the player's character, and the stored power-up as its fruit icon.
+
+### 11.3 TV screens
+
+| Screen | Shows |
+|---|---|
+| Start | "PRESS OK TO START" (needed to unlock sound and switch to fullscreen) |
+| Lobby | Big QR code, the join URL (in the normal web font) and the room code, 4 player slots with characters (or "CPU"), and the host's current settings |
+| Countdown | Arena with players frozen, then 3-2-1-GO |
+| Game | Arena and HUD, plus announcer text in the middle of the arena |
+| Round results | Winner and a table of kills, deaths and best streak |
+| Match results | Overall winner, then back to the lobby |
+| Paused | Arena dimmed with "PAUSED" and "HOST: RESUME OR END MATCH" |
+| Connection lost | "Reconnecting…", retrying automatically |
+
+### 11.4 Phone screens
+
+| Screen | Shows |
+|---|---|
+| Join | Room code field (filled in automatically from the QR code) and a name field (up to 8 letters or digits, because the TV's pixel font has no other characters) |
+| Lobby (player) | Your character, and "Waiting for host…" |
+| Lobby (host) | The settings from 3.7, plus Start and Kick buttons. Start is disabled while fewer than 2 players are possible. |
+| Controller | The layout from 10.1. The host's controller also has a small Pause button in the top bar. |
+| Paused (host) | Resume and End match buttons |
+| Paused (player) | "Paused by host" |
+| Spectating | Shown when out of lives: "You're out — watch the TV" |
+| Results | Your stats for the round |
+
+### 11.5 Where the downloaded files go
+
+| Download | Goes to | How |
+|---|---|---|
+| *Pixel Adventure 1* zip | `assets/sprites/pixel-adventure/` | Copy the contents of the zip's `Free/` folder, keeping all folder and file names as they are (about 190 KB). `assets/sprites/manifest.json` points the game at the files listed in 11.1. |
+| *512 Sound Effects* zip | `assets/sfx/` | Copy only the 23 files from 9.1, without their folders, keeping their file names. The rest of the pack (about 28 MB) is not included. |
+| *512 Sound Effects* zip | `assets/announcer/default/` | Copy the files from 8.2 and rename each one to its event ID, for example `sfx_coin_cluster8.wav` → `monster_kill.wav`. |
+| *Chiptune Adventures* (OGG) zip | `assets/music/` | Copy the four OGG files and rename them as in 9.2: *Stage 1* → `level1.ogg`, *Stage 2* → `level3.ogg`, *Boss Fight* → `deciding.ogg`, *Stage Select* → `lobby.ogg`. |
+| *5 Chiptunes (Action)* zip | `assets/music/` | Convert the five WAV files to OGG and name them as in 9.2: *Title Screen* → `title.ogg`, *Level 1* → `level2.ogg`, *Level 2* → `level4.ogg`, *Level 3* → `level5.ogg`, *Ending* → `ending.ogg`. Together they shrink from about 50 MB to about 6 MB. |
+
+- **Converting a WAV file to OGG** uses the free tool ffmpeg, for example:
+  `ffmpeg -i "Juhani Junkala [Retro Game Music Pack] Level 1.wav" -c:a libvorbis -q:a 5 level2.ogg`
+- The `INFO.txt` files from the music zips aren't needed by the game. Their license notes are covered in section 17.
+
+---
+
+## 12. Architecture
+
+```mermaid
+flowchart LR
+  P1[Phone 1<br/>controller page] -- WebSocket --> S
+  P2[Phone 2] -- WebSocket --> S
+  P3[Phone 3] -- WebSocket --> S
+  S[Node.js server<br/>rooms + relay<br/>no game logic] -- WebSocket --> TV[TV browser<br/>runs the game:<br/>physics, bots, drawing, audio]
+  TV -- WebSocket --> S
+```
+
+### 12.1 Principles
+
+- **The TV browser runs the whole game:** physics, rules, bots, drawing and audio. Its decisions are final.
+- **The server only manages rooms and passes messages along.** It never runs the game, so it needs almost no CPU or memory.
+- **Phones only send button states** and receive small status updates (lives, item, vibrate).
+
+### 12.2 Technology
+
+- **TypeScript** for all three parts: server, TV page and phone page.
+  - The game logic (`shared/`) has no browser-specific code. That makes it testable in Node.
+  - Compiled with `tsc` only, with no bundler. The browser loads the output as standard JavaScript modules.
+- **Server:**
+  - Node.js 22 LTS, using only built-in modules (`http`, `crypto`, `fs`).
+  - A small built-in WebSocket implementation that covers what the game needs: text messages, ping/pong and close.
+  - **No runtime dependencies.**
+- **TV page:** HTML5 Canvas 2D and the Web Audio API.
+- **QR code:** created in the TV browser by *qrcode-generator* (MIT license). Its single file `qrcode.js` is downloaded once from the npm package and committed as `client/vendor/qrcode.js`, together with its license text.
+
+### 12.3 Rooms
+
+- The TV opens the start page and creates a room. The server returns a **4-letter code** that leaves out letters that are easy to confuse (I, O).
+- **Up to 4 phones per room.** A fifth phone is refused with "Room full".
+- **Multiple rooms can run on one server**, so a public instance can host several games at once. The limit is set by `MAX_ROOMS`.
+- **TV disconnects:** the room is kept for 60 seconds so the TV can reconnect. After that it is deleted.
+- **Phone disconnects:** the player keeps their slot for 30 seconds, and their character stands still. If they don't come back, a bot takes over the slot at the next round. A reloaded phone reclaims its slot using a token saved in the browser.
+- **Host leaves:** the next player who joined becomes host.
+- **All humans leave during a match:** the match ends after the 30-second grace period and the TV returns to the lobby (3.1).
+
+### 12.4 Messages
+
+All messages are small JSON objects.
+
+- **Routing:** the server passes a phone's message to the TV of its room, adding the phone's `slot`. A TV message for one phone carries `to: <slot>`, and the server delivers it only to that phone. A TV message without `to` goes to every phone in the room.
+
+| Direction | Type | Content |
+|---|---|---|
+| TV → server | `create` | (none) |
+| Server → TV | `created` | `code` |
+| Phone → server | `join` | `code`, `name`, `token` (when reconnecting) |
+| Server → phone | `joined` | `slot`, `token`, `isHost` |
+| Server → TV | `player` | `slot`, `name`, `connected` |
+| Phone → TV | `in` | `b`: button bitmask (left = 1, right = 2, down = 4, jump = 8, action = 16), `s`: sequence number. The server adds `slot`. |
+| TV → phone | `st` | `to`, `lives`, `item`, `phase` (lobby / countdown / play / paused / out / results), `isHost` |
+| TV → phone | `buzz` | `to`, vibration pattern |
+| Host phone → TV | `settings` | the settings from 3.7 |
+| Host phone → TV | `start`, `kick`, `pause`, `resume`, `end` | (`slot` for kick) |
+| Both directions | `ping`, `pong` | timestamp, used to show lag |
+
+- **Input is sent whenever a button changes,** plus a repeat every 250 ms so a lost message can't leave a button stuck.
+- **Lag:** typical button-to-TV delay is under 30 ms when the server is on the same network, or 30–100 ms when it's hosted online in a nearby region.
+
+### 12.5 Server safety limits
+
+| Limit | Value |
+|---|---|
+| Maximum message size | 1 KB |
+| Messages per second per connection | 120 |
+| Room codes | Random, not sequential |
+| Connections that send nothing | Closed after 60 seconds |
+| Stored data | Nothing. All state is kept in memory. |
+| Rooms at the same time | `MAX_ROOMS` (default 20) |
+| Connections in total | `MAX_CONNECTIONS` (default 200) |
+| Connections per internet address | `MAX_CONNECTIONS_PER_IP` (default 12) |
+| Rooms per internet address | `MAX_ROOMS_PER_IP` (default 2) |
+
+- **What visitors see when a limit is reached:** "Server busy, try again later" for the total limits, and "Too many games from your network" for the per-address limits. Running games are never affected.
+- **Why 12 connections per address:** when the game is hosted online, all devices on one home Wi-Fi share a single internet address. One game needs the TV plus 4 phones, so 12 leaves room for two games, reconnects and a page reload.
+- **Finding a visitor's address behind a proxy:** most web hosts put a proxy in front of the container, so every connection seems to come from the proxy. The server then uses the last address in the `X-Forwarded-For` header, which the host's proxy adds. When the container is reachable directly with no proxy in front, set `TRUST_PROXY=false` so visitors can't fake their address with that header.
+
+### 12.6 Bandwidth
+
+Free hosts often limit monthly traffic, so the server keeps downloads small:
+
+| What | How |
+|---|---|
+| Graphics and sounds | Cached by the browser for 7 days. Their addresses include the build version, so a new image version is downloaded fresh. |
+| Pages (HTML) | Not cached, so a new version always shows up. |
+| Code and level files (JS, JSON) | Compressed (gzip) once while the image is built, so the server spends no CPU on compression. |
+| Music | Only the start-screen and lobby tracks load at first. Each level's track loads while the countdown is shown, and the deciding-round and results tracks load when they're first needed. |
+| Phones | Load only the controller page, under 100 KB. No game graphics or sounds. |
+
+**Typical first visit for a TV:** about 0.2 MB of graphics, 1.4 MB of sound effects and placeholders, and 1–2 MB per music track as it's needed. Later visits load almost nothing thanks to the cache.
+
+### 12.7 Web addresses
+
+| Address | Purpose |
+|---|---|
+| `/` | TV page |
+| `/c/ABCD` | Phone controller for room ABCD (the QR code's target) |
+| `/ws` | WebSocket endpoint |
+| `/healthz` | Health check, returns `ok` |
+| `/assets/...` | Sprites, sounds and levels |
+
+The TV builds the QR link from the address it was opened with. `PUBLIC_URL` overrides this when that address isn't reachable from phones, for example when the TV page was opened via `localhost`.
+
+---
+
+## 13. Hosting and deployment
+
+### 13.1 Docker image
+
+- **Multi-stage build:**
+  - Stage 1 compiles the TypeScript.
+  - Stage 2 is `node:22-alpine` with only the compiled files and assets.
+- Runs as a **non-root** user.
+- **Size:** about 60 MB.
+- **Resource use:** under 100 MB of RAM and close to no CPU, so even a small 512 MB instance is enough.
+- **Same image everywhere:**
+  - It listens on `PORT`.
+  - The pages use `ws://` on plain HTTP and `wss://` on HTTPS automatically.
+  - No host-specific settings are built in.
+- **Health check:** the image includes a Docker `HEALTHCHECK` on `/healthz`.
+
+### 13.2 Settings (environment variables)
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `PORT` | `8080` | Port to listen on. Hosts that assign a port set this automatically. |
+| `PUBLIC_URL` | (empty) | Base URL for the QR code when the page's own address can't be used |
+| `MAX_ROOMS` | `20` | Maximum number of rooms at the same time |
+| `MAX_CONNECTIONS` | `200` | Maximum number of connections in total |
+| `MAX_CONNECTIONS_PER_IP` | `12` | Maximum connections from one internet address |
+| `MAX_ROOMS_PER_IP` | `2` | Maximum rooms created from one internet address |
+| `TRUST_PROXY` | `true` | Use the `X-Forwarded-For` header to find visitors' addresses. Set to `false` when no proxy is in front of the container. |
+| `LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error` |
+
+### 13.3 Optional folders to mount
+
+| Container path | Purpose |
+|---|---|
+| `/app/assets/announcer` | Your announcer packs, so they can be added or changed without rebuilding the image |
+| `/app/assets/levels` | Extra or edited levels |
+
+If nothing is mounted, the files built into the image are used.
+
+### 13.4 Requirements for the host
+
+The image runs as a standard web app on any host that can run a Docker container. The host only needs to:
+
+- forward HTTP traffic to the container's `PORT`,
+- allow WebSocket connections on the same address,
+- keep the TV and the phones able to reach that address.
+
+HTTPS is optional. If the host or a proxy in front of it provides HTTPS, the game uses it automatically.
+
+### 13.5 TV: Fire TV Cube with the Silk browser
+
+- Silk is Chromium-based and supports everything the game needs: Canvas, WebSockets and Web Audio.
+- **One OK press** on the start screen unlocks sound and switches to fullscreen.
+- **After that, the TV needs no remote input.** The host phone controls everything.
+- **Screensaver:** if the Fire TV screensaver starts during a long lobby wait, increase its delay in the Fire TV settings. The TV page also tries to keep the screen awake on its own.
+
+---
+
+## 14. Project structure
+
+```
+/
+├── Dockerfile
+├── README.md
+├── package.json            dev tools only: typescript, playwright (for the browser test)
+├── tsconfig.json
+├── server/                 Node server: static files, rooms, WebSocket
+├── shared/                 game logic with no browser code: physics, rules, bots, streaks, level loading
+├── client/
+│   ├── tv/                 TV page: canvas drawing, audio, HUD, lobby screens
+│   ├── phone/              phone controller page
+│   └── vendor/             qrcode.js + its MIT license
+├── assets/
+│   ├── sprites/            pixel-adventure/ (from the zip) + manifest.json + original extra sprites
+│   ├── levels/             level1.json … level5.json
+│   ├── sfx/                23 selected sound effects + sfx.json
+│   ├── announcer/          streaks.json + default/ (placeholder sounds named by event)
+│   └── music/              9 OGG tracks + music.json
+└── tests/                  unit tests and browser tests
+```
+
+---
+
+## 15. Testing
+
+- **Unit tests** (Node's built-in test runner) for the game logic:
+  - stomp and kill rules, including edge cases (same-frame stomps, deaths from below),
+  - lives, round end and draws,
+  - power-up effects,
+  - multi-kill and spree counting, and announcer priority,
+  - level loading and checks: 20 × 15, at least 4 spawn points, every spot reachable from every spawn point, and every item box hittable from below.
+- **Browser test** (development only, not in the image):
+  - Headless Chrome, driven by Playwright (a development dependency only), opens the TV page plus four simulated phones.
+  - It plays a full round with bots and checks that a winner is declared and no errors appear.
+- **Device checklist** before release:
+  - Fire TV Cube (Silk): start, fullscreen, sound, 60 fps, overscan margins.
+  - Android phone (Chrome): multi-touch, vibration, staying awake, reconnecting.
+  - iPhone (Safari): multi-touch, staying awake, reconnecting.
+  - Docker image runs as a web app over both HTTP and HTTPS.
+
+---
+
+## 16. Milestones
+
+The game is built one milestone at a time, in this order. Each milestone builds on the previous one and ends with a check that can be done on a real TV and phone. A milestone only includes what's listed for it. Later features stay out until their milestone.
+
+| # | Milestone | Scope | Done when |
+|---|---|---|---|
+| M0 | Assets | Fill `assets/` from the downloaded packs as described in 11.5: graphics, the 38 selected sounds, renamed announcer placeholders and the 9 music tracks converted to OGG | All files from 11.5 are in the repository |
+| M1 | Server, rooms, phone connection, Docker image | Node server and WebSocket (12.2–12.4, 12.7), rooms and join codes, TV start and lobby screens with QR code, phone join and controller pages, host role, `Dockerfile` with `PORT` and `/healthz` (13.1, 13.2) | The image runs, a phone scans the QR code, and its button presses show on the TV |
+| M2 | Movement and one level | Fixed 60 Hz simulation and physics (4), canvas scaling (11.2), terrain and platform drawing (7.1), Meadow, character animations (11.1), keyboard input for testing (10.3) | Players run and jump in Meadow with the planned feel |
+| M3 | Core rules | Stomping, lives, respawning with the materialize effect, death effects and screen crunch, winning a round, round results, HUD side panels (3.2–3.6) | A full round with 2 humans can be won |
+| M4 | CPU bots | Navigation map, behaviors and difficulty levels (6), the *CPU players* setting | A full round can be played with 1 human against 3 bots |
+| M5 | Power-ups | Item boxes and all 7 power-ups, including the POW stun (5), bots using them | Item boxes and all 7 power-ups work for humans and bots |
+| M6 | Audio and announcer | Sound effects (9.1), music (9.2), kill streaks and announcer events with placeholders (8), volume settings | Sounds, music and every streak event play at the right moments |
+| M7 | All levels and match flow | Levels 2–5 with saws, spikes, trampolines and falling platforms (7.2), all host settings (3.7), match flow with rounds to win, pause and End match, the all-humans-leave rule, match results with confetti | A full match runs from lobby to match results on every level |
+| M8 | Hosting hardening | Connection limits (12.5), bandwidth rules (12.6), README, the tests and device checklist (15) | The image passes the device checklist over HTTP and HTTPS |
+
+---
+
+## 17. Credits and licenses
+
+- **Inspired by:** *Mario War* by Samuele Poletto (2002) and *Super Mario War* by Florian Hufsky, Two52 and contributors. No code, graphics, sounds or levels are taken from either game.
+- **Graphics:** *Pixel Adventure 1* by Pixel Frog — https://pixelfrog-assets.itch.io/pixel-adventure-1
+- **Sound effects:** *512 Sound Effects (8-bit style)* by SubspaceAudio — https://opengameart.org/content/512-sound-effects-8-bit-style
+- **Music:** *5 Chiptunes (Action)* and *4 Chiptunes (Adventure)* by Juhani Junkala (SubspaceAudio) — https://opengameart.org/content/5-chiptunes-action and https://opengameart.org/content/4-chiptunes-adventure
+- **QR codes:** *qrcode-generator* by Kazuhiko Arase (MIT license)
+- **Announcer voice lines:** to be provided.
+- **No Nintendo names, characters, graphics or sounds are used.**

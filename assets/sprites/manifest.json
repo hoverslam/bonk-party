@@ -1,0 +1,73 @@
+{
+  "base": "pixel-adventure/",
+  "fps": 20,
+  "characters": [
+    { "slot": 1, "name": "Ninja Frog", "folder": "Main Characters/Ninja Frog/" },
+    { "slot": 2, "name": "Mask Dude", "folder": "Main Characters/Mask Dude/" },
+    { "slot": 3, "name": "Pink Man", "folder": "Main Characters/Pink Man/" },
+    { "slot": 4, "name": "Virtual Guy", "folder": "Main Characters/Virtual Guy/" }
+  ],
+  "characterAnimations": {
+    "idle":       { "file": "Idle (32x32).png",        "w": 32, "h": 32, "frames": 11 },
+    "run":        { "file": "Run (32x32).png",         "w": 32, "h": 32, "frames": 12 },
+    "jump":       { "file": "Jump (32x32).png",        "w": 32, "h": 32, "frames": 1 },
+    "fall":       { "file": "Fall (32x32).png",        "w": 32, "h": 32, "frames": 1 },
+    "doubleJump": { "file": "Double Jump (32x32).png", "w": 32, "h": 32, "frames": 6 },
+    "hit":        { "file": "Hit (32x32).png",         "w": 32, "h": 32, "frames": 7 }
+  },
+  "sprites": {
+    "appearing":     { "file": "Main Characters/Appearing (96x96).png",    "w": 96, "h": 96, "frames": 7 },
+    "disappearing":  { "file": "Main Characters/Desappearing (96x96).png", "w": 96, "h": 96, "frames": 7 },
+    "boxIdle":       { "file": "Items/Boxes/Box1/Idle.png",          "w": 28, "h": 24, "frames": 1 },
+    "boxHit":        { "file": "Items/Boxes/Box1/Hit (28x24).png",   "w": 28, "h": 24, "frames": 3 },
+    "boxBreak":      { "file": "Items/Boxes/Box1/Break.png",         "w": 28, "h": 24, "frames": 4 },
+    "fruitCherries":   { "file": "Items/Fruits/Cherries.png",   "w": 32, "h": 32, "frames": 17 },
+    "fruitPineapple":  { "file": "Items/Fruits/Pineapple.png",  "w": 32, "h": 32, "frames": 17 },
+    "fruitKiwi":       { "file": "Items/Fruits/Kiwi.png",       "w": 32, "h": 32, "frames": 17 },
+    "fruitMelon":      { "file": "Items/Fruits/Melon.png",      "w": 32, "h": 32, "frames": 17 },
+    "fruitOrange":     { "file": "Items/Fruits/Orange.png",     "w": 32, "h": 32, "frames": 17 },
+    "fruitStrawberry": { "file": "Items/Fruits/Strawberry.png", "w": 32, "h": 32, "frames": 17 },
+    "collected":     { "file": "Items/Fruits/Collected.png",         "w": 32, "h": 32, "frames": 6 },
+    "spikes":        { "file": "Traps/Spikes/Idle.png",              "w": 16, "h": 16, "frames": 1 },
+    "saw":           { "file": "Traps/Saw/On (38x38).png",           "w": 38, "h": 38, "frames": 8 },
+    "sawChain":      { "file": "Traps/Saw/Chain.png",                "w": 8,  "h": 8,  "frames": 1 },
+    "trampolineIdle": { "file": "Traps/Trampoline/Idle.png",         "w": 28, "h": 28, "frames": 1 },
+    "trampolineJump": { "file": "Traps/Trampoline/Jump (28x28).png", "w": 28, "h": 28, "frames": 8 },
+    "fallingPlatformOn":  { "file": "Traps/Falling Platforms/On (32x10).png", "w": 32, "h": 10, "frames": 4 },
+    "fallingPlatformOff": { "file": "Traps/Falling Platforms/Off.png",        "w": 32, "h": 10, "frames": 1 },
+    "spikedBall":    { "file": "Traps/Spiked Ball/Spiked Ball.png",  "w": 28, "h": 28, "frames": 1 },
+    "dust":          { "file": "Other/Dust Particle.png",            "w": 16, "h": 16, "frames": 1 },
+    "confetti":      { "file": "Other/Confetti (16x16).png",         "w": 16, "h": 16, "frames": 6 },
+    "transition":    { "file": "Other/Transition.png",               "w": 44, "h": 44, "frames": 1 }
+  },
+  "backgrounds": {
+    "Blue":   "Background/Blue.png",
+    "Brown":  "Background/Brown.png",
+    "Purple": "Background/Purple.png",
+    "Gray":   "Background/Gray.png",
+    "Yellow": "Background/Yellow.png",
+    "Green":  "Background/Green.png"
+  },
+  "terrain": {
+    "file": "Terrain/Terrain (16x16).png",
+    "cell": 16,
+    "styles": {
+      "grass":  { "col": 6, "row": 0 },
+      "autumn": { "col": 6, "row": 4 },
+      "candy":  { "col": 6, "row": 8 }
+    },
+    "platformHeight": 5,
+    "platformStyles": {
+      "gold":  { "col": 17, "row": 0 },
+      "wood":  { "col": 17, "row": 1 },
+      "chain": { "col": 17, "row": 2 }
+    }
+  },
+  "font": {
+    "white": "Menu/Text/Text (White) (8x10).png",
+    "black": "Menu/Text/Text (Black) (8x10).png",
+    "w": 8,
+    "h": 10,
+    "rows": ["ABCDEFGHIJ", "KLMNOPQRST", "UVWXYZ", "0123456789", ".,:?!()+-"]
+  }
+}
