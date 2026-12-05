@@ -117,6 +117,17 @@ export interface StateMsg {
   lives: number | null;
   item: string | null;
   isHost: boolean;
+  /** Dead and waiting to respawn: the phone flashes red and shows "Respawning…" (10.1). */
+  dead?: boolean;
+  /** With phase 'results': this player's round (11.4). */
+  stats?: RoundStats;
+}
+
+export interface RoundStats {
+  result: 'win' | 'lose' | 'draw';
+  kills: number;
+  deaths: number;
+  bestStreak: number;
 }
 
 export interface BuzzMsg {

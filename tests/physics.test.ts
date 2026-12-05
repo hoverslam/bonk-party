@@ -173,7 +173,7 @@ describe('One-way platforms', () => {
 
 describe('World', () => {
   test('in Meadow, falling into the floor gap comes back in from the top', () => {
-    const world = createWorld(loadLevelFile(1), () => 0);
+    const world = createWorld(loadLevelFile(1), { random: () => 0 });
     const p = addPlayer(world, 0);
     Object.assign(p.body, spawnBody(9, 12)); // above the gap in the middle of the floor
     let wrapped = false;
@@ -186,7 +186,7 @@ describe('World', () => {
   });
 
   test('players start at different spawn points', () => {
-    const world = createWorld(loadLevelFile(1), () => 0.5);
+    const world = createWorld(loadLevelFile(1), { random: () => 0.5 });
     const spots = [0, 1, 2, 3].map((slot) => {
       const b = addPlayer(world, slot).body;
       return `${b.x},${b.y}`;

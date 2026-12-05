@@ -1,29 +1,31 @@
 // TV page: creates the room, shows the start and lobby screens, and runs the game.
 
-import { addPlayer, createWorld, removePlayer, stepWorld, type World } from '../../shared/game.js';
+import { addPlayer, createWorld, stepWorld, type World } from '../../shared/game.js';
 import { parseLevel, type LevelData } from '../../shared/level.js';
-import { UPDATES_PER_SECOND } from '../../shared/physics.js';
+import { UPDATES_PER_SECOND, type Input } from '../../shared/physics.js';
 import {
   BUTTON_MASK,
   Button,
   SLOT_COUNT,
+  type BuzzMsg,
   type CreatedMsg,
   type ErrorMsg,
   type InputMsg,
-  type Phase,
   type PingMsg,
   type PlayerMsg,
   type PongMsg,
   type StateMsg,
 } from '../../shared/protocol.js';
 import { Connection } from '../common/socket.js';
-import { drawArena, loadArena, type ArenaGfx, type CharacterSheets } from './arena.js';
+import { drawArena, loadArena, type ArenaGfx, type CharacterSheets, type Sprites } from './arena.js';
 import { loadImage, loadManifest, loadSheet, spriteUrl, type Manifest } from './assets.js';
 import { unlockAudio } from './audio.js';
+import { Effects } from './effects.js';
 import { PixelFont } from './font.js';
+import { drawHud, drawResults } from './hud.js';
 import { Inputs } from './input.js';
 import { renderQr } from './qr.js';
-import { drawLobby, drawStart, type Gfx, type SlotView } from './screens.js';
+import { drawLobby, drawStart, type SlotView } from './screens.js';
 import { setupStage } from './stage.js';
 
 type ServerMsg = CreatedMsg | PlayerMsg | InputMsg | PingMsg | ErrorMsg | { t: 'start'; slot: number };
@@ -39,6 +41,9 @@ setupStage(document.getElementById('stage')!, overlay);
 
 // The room survives a page reload: the server keeps it for 60 s (12.3).
 const ROOM_KEY = 'stomp-war:tv-room';
+const RESULTS_MS = 5000; // 3.1
+const BUZZ_DEATH = 250;
+const BUZZ_KILL = 60;
 
 const state = {
   screen: 'start' as 'start' | 'lobby' | 'game',
@@ -48,10 +53,35 @@ const state = {
   slots: Array.from({ length: SLOT_COUNT }, (): SlotView => ({ name: null, connected: false, host: false, buttons: 0, facingLeft: false })),
 };
 
-/** The round being played. Until rounds and levels come in, every game is Meadow. */
-let game: { world: World; arena: ArenaGfx } | null = null;
+/** The round being played. Until levels and rounds-to-win come, every round is in Meadow. */
+interface Game {
+  world: World;
+  arena: ArenaGfx;
+  /**
+   * Per slot, the phone player who started the round in it; null for a keyboard player.
+   * A phone that joins during the round waits for the next one (DESIGN.md 6).
+   */
+  owners: (string | null)[];
+  /** Slots whose phone player left during the round: the character stands still. */
+  abandoned: boolean[];
+  /** performance.now() when the results screen ends; 0 while playing. */
+  resultsUntil: number;
+}
+
+let game: Game | null = null;
 let manifest: Manifest | null = null;
 const inputs = new Inputs();
+const effects = new Effects();
+
+/** For browser tests (DESIGN.md 15): look at the running game from the outside. */
+(window as unknown as { stompWar: object }).stompWar = {
+  get game() {
+    return game;
+  },
+  get screen() {
+    return state.screen;
+  },
+};
 
 // --- Connection --------------------------------------------------------------------------
 
@@ -83,7 +113,7 @@ function handleMessage(msg: ServerMsg): void {
       onPlayer(msg);
       break;
     case 'in':
-      if (state.slots[msg.slot]?.name != null && typeof msg.b === 'number') inputs.setPhone(msg.slot, msg.b & BUTTON_MASK);
+      if (phoneControls(msg.slot) && typeof msg.b === 'number') inputs.setPhone(msg.slot, msg.b & BUTTON_MASK);
       break;
     case 'ping': {
       const pong: PongMsg = { t: 'pong', to: msg.slot, ts: msg.ts };
@@ -125,30 +155,56 @@ function onCreated(msg: CreatedMsg): void {
 function onPlayer(msg: PlayerMsg): void {
   const slot = state.slots[msg.slot];
   if (!slot) return;
-  const joined = slot.name === null && msg.name !== null;
   slot.name = msg.name;
   slot.connected = msg.connected;
   slot.host = msg.host;
   if (!msg.connected) inputs.setPhone(msg.slot, 0); // a disconnected player's character stands still (12.3)
-
-  if (game) {
-    // Until rounds exist (DESIGN.md 3.1), phones that join during a game come straight in, and players whose
-    // slot was given up leave, unless the keyboard plays that slot.
-    if (joined && !game.world.players[msg.slot]) addPlayer(game.world, msg.slot);
-    if (msg.name === null && !inputs.keyboardSlots.has(msg.slot)) removePlayer(game.world, msg.slot);
+  if (game && game.owners[msg.slot] !== null && game.world.players[msg.slot] && msg.name !== game.owners[msg.slot]) {
+    game.abandoned[msg.slot] = true;
   }
   if (msg.name !== null && msg.connected) sendState(msg.slot);
 }
 
-function phase(): Phase {
-  return state.screen === 'game' ? 'play' : 'lobby';
+/** True if the phone in this slot controls the character in it. */
+function phoneControls(slot: number): boolean {
+  if (state.slots[slot]?.name == null) return false;
+  if (!game) return true;
+  return game.owners[slot] !== null && game.owners[slot] === state.slots[slot]!.name && !game.abandoned[slot];
+}
+
+/** Player names for the HUD and results: the phone name, or P1/P2 for keyboard players. */
+function names(): string[] {
+  return state.slots.map((_, slot) => game?.owners[slot] ?? `P${slot + 1}`);
 }
 
 function sendState(slot: number): void {
   const info = state.slots[slot];
   if (!info || info.name === null) return;
-  const st: StateMsg = { t: 'st', to: slot, phase: phase(), lives: null, item: null, isHost: info.host };
+  const st: StateMsg = { t: 'st', to: slot, phase: 'lobby', lives: null, item: null, isHost: info.host };
+  const p = game?.world.players[slot];
+  if (game && p && phoneControls(slot)) {
+    st.lives = p.lives;
+    if (game.resultsUntil) {
+      st.phase = 'results';
+      const winner = game.world.round.winner;
+      st.stats = {
+        result: winner === null ? 'draw' : winner === slot ? 'win' : 'lose',
+        kills: p.kills,
+        deaths: p.deaths,
+        bestStreak: p.bestStreak,
+      };
+    } else {
+      st.phase = p.lives === 0 ? 'out' : 'play';
+      st.dead = p.state === 'dead' || (p.state === 'appearing' && p.deaths > 0);
+    }
+  }
   conn.send(st);
+}
+
+function buzz(slot: number, pattern: number): void {
+  if (!phoneControls(slot)) return;
+  const msg: BuzzMsg = { t: 'buzz', to: slot, pattern };
+  conn.send(msg);
 }
 
 function updateOverlay(): void {
@@ -179,11 +235,15 @@ async function startGame(): Promise<void> {
     const arena = await loadArena(manifest, level);
     if (state.screen !== 'lobby') return;
     const world = createWorld(level);
+    const owners: (string | null)[] = [];
     for (let slot = 0; slot < SLOT_COUNT; slot++) {
-      if (state.slots[slot]!.name !== null || inputs.keyboardSlots.has(slot)) addPlayer(world, slot);
+      const name = state.slots[slot]!.name;
+      owners.push(name);
+      if (name !== null || inputs.keyboardSlots.has(slot)) addPlayer(world, slot);
       inputs.take(slot); // forget Jump presses made in the lobby
     }
-    game = { world, arena };
+    effects.reset();
+    game = { world, arena, owners, abandoned: owners.map(() => false), resultsUntil: 0 };
     setScreen('game');
   } catch (err) {
     showError(err);
@@ -198,10 +258,6 @@ function setScreen(screen: typeof state.screen): void {
   updateOverlay();
   for (let slot = 0; slot < SLOT_COUNT; slot++) sendState(slot);
 }
-
-inputs.onKeyboardPlayer = (slot) => {
-  if (game && !game.world.players[slot]) addPlayer(game.world, slot);
-};
 
 window.addEventListener('keydown', (e) => {
   // Fire TV remote OK arrives as Enter; some remotes send keyCode 23 (DPAD_CENTER).
@@ -218,22 +274,59 @@ window.addEventListener('keydown', (e) => {
 });
 window.addEventListener('pointerdown', pressOk);
 
+// --- Game updates ------------------------------------------------------------------------
+
+const IDLE: Input = { held: 0, jumpPressed: false };
+
+function updateGame(g: Game): void {
+  const { world } = g;
+  stepWorld(
+    world,
+    state.slots.map((_, slot) => {
+      const input = inputs.take(slot);
+      // A character whose phone player left stands still; keyboard players keep their keys.
+      return g.abandoned[slot] && !inputs.keyboardSlots.has(slot) ? IDLE : input;
+    }),
+  );
+  effects.update(world);
+
+  // Tell the phones what happened to them (10.1): vibrate, lives, dead or out.
+  const changed = new Set<number>();
+  for (const e of world.events) {
+    if (e.type === 'death') {
+      buzz(e.slot, BUZZ_DEATH);
+      changed.add(e.slot);
+    } else if (e.type === 'stomp') {
+      buzz(e.killer, BUZZ_KILL);
+    } else if (e.type === 'spawn' || e.type === 'appear') {
+      changed.add(e.slot);
+    }
+  }
+  if (world.round.phase === 'over' && !g.resultsUntil) {
+    g.resultsUntil = performance.now() + RESULTS_MS;
+    for (let slot = 0; slot < SLOT_COUNT; slot++) changed.add(slot);
+  }
+  for (const slot of changed) sendState(slot);
+}
+
 // --- Main loop -----------------------------------------------------------------------------
 
-async function loadGfx(m: Manifest): Promise<Gfx & { sheets: CharacterSheets[] }> {
-  const [white, black, background, sheets] = await Promise.all([
+async function loadSprites(m: Manifest): Promise<Sprites & { background: HTMLImageElement; fps: number }> {
+  const [white, black, background, characters, appearing, disappearing] = await Promise.all([
     loadImage(spriteUrl(m, m.font.white)),
     loadImage(spriteUrl(m, m.font.black)),
     loadImage(spriteUrl(m, m.backgrounds.Green!)),
     Promise.all(
       m.characters.map(async (c): Promise<CharacterSheets> => {
         const a = m.characterAnimations;
-        const [idle, run, jump, fall] = await Promise.all([a.idle, a.run, a.jump, a.fall].map((def) => loadSheet(m, def, c.folder)));
-        return { idle: idle!, run: run!, jump: jump!, fall: fall! };
+        const [idle, run, jump, fall, hit] = await Promise.all([a.idle, a.run, a.jump, a.fall, a.hit].map((def) => loadSheet(m, def, c.folder)));
+        return { idle: idle!, run: run!, jump: jump!, fall: fall!, hit: hit! };
       }),
     ),
+    loadSheet(m, m.sprites.appearing!),
+    loadSheet(m, m.sprites.disappearing!),
   ]);
-  return { font: new PixelFont(white, black, m.font), background, characters: sheets, sheets, fps: m.fps };
+  return { font: new PixelFont(white, black, m.font), background, characters, appearing, disappearing, fps: m.fps };
 }
 
 const STEP_MS = 1000 / UPDATES_PER_SECOND;
@@ -241,7 +334,8 @@ const STEP_MS = 1000 / UPDATES_PER_SECOND;
 async function main(): Promise<void> {
   conn.start();
   manifest = await loadManifest();
-  const gfx = await loadGfx(manifest);
+  const sprites = await loadSprites(manifest);
+  const lobbyGfx = { font: sprites.font, background: sprites.background, characters: sprites.characters, fps: sprites.fps };
   const start = performance.now();
   let last = start;
   let pending = 0; // time not yet simulated
@@ -252,15 +346,18 @@ async function main(): Promise<void> {
     // After a long stall (tab hidden), skip ahead instead of running hundreds of updates.
     pending += Math.min(now - last, 250);
     last = now;
+    if (game?.resultsUntil && now >= game.resultsUntil) setScreen('lobby'); // until match flow: back to the lobby
     if (game) {
-      while (pending >= STEP_MS) {
-        stepWorld(
-          game.world,
-          state.slots.map((_, slot) => inputs.take(slot)),
-        );
-        pending -= STEP_MS;
+      const g = game;
+      if (!g.resultsUntil) {
+        while (pending >= STEP_MS) {
+          updateGame(g);
+          pending -= STEP_MS;
+        }
       }
-      drawArena(ctx, game.arena, gfx.sheets, game.world, pending / STEP_MS, time);
+      drawArena(ctx, g.arena, sprites, g.world, effects, g.resultsUntil ? 1 : pending / STEP_MS, time);
+      drawHud(ctx, sprites, g.world, names());
+      if (g.resultsUntil) drawResults(ctx, sprites, g.world, names());
     } else {
       pending = 0;
       state.slots.forEach((slot, i) => {
@@ -268,8 +365,8 @@ async function main(): Promise<void> {
         const left = (slot.buttons & Button.Left) !== 0;
         if (left !== ((slot.buttons & Button.Right) !== 0)) slot.facingLeft = left;
       });
-      if (state.screen === 'start') drawStart(ctx, gfx, time);
-      else drawLobby(ctx, gfx, { code: state.code, qr: state.qr, slots: state.slots }, time);
+      if (state.screen === 'start') drawStart(ctx, lobbyGfx, time);
+      else drawLobby(ctx, lobbyGfx, { code: state.code, qr: state.qr, slots: state.slots }, time);
     }
     requestAnimationFrame(frame);
   };

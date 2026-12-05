@@ -19,6 +19,11 @@ export const PHYSICS = {
   /** Hitbox, bottom-centered in the 32 x 32 sprite frame. */
   width: 20,
   height: 26,
+  /** Bounce after a stomp (3.3): holding Jump gives the full bounce, otherwise the short one. */
+  stompBounce: 9.6,
+  stompBounceShort: 5.0,
+  /** Upward speed given to a player hit from below (3.3). */
+  bumpSpeed: 3.0,
   /**
    * Not in the design's table: small timing windows that make jumps forgiving over a phone connection.
    * A Jump press this many updates before landing still jumps when the player lands...
@@ -121,16 +126,10 @@ export function stepBody(level: Level, b: Body, input: Input): void {
   b.vy = Math.min(b.vy + P.gravity, P.maxFallSpeed);
   if (b.vy >= 0) b.jumping = false;
 
-  moveX(level, b);
+  if (moveX(level, b, b.vx)) b.vx = 0;
   moveY(level, b);
   b.coyote = b.onGround ? P.coyoteUpdates : Math.max(0, b.coyote - 1);
-
-  if (level.wrapX) {
-    b.x = mod(b.x, ARENA_W);
-  }
-  if (level.wrapY) {
-    b.y = mod(b.y, ARENA_H);
-  }
+  wrapBody(level, b);
 
   const pose: Pose = b.onGround ? (dir !== 0 || Math.abs(b.vx) > 0.5 ? 'run' : 'idle') : b.vy < 0 ? 'jump' : 'fall';
   if (pose !== b.pose) {
@@ -146,18 +145,31 @@ export function isOutOfArena(level: Level, b: Body): boolean {
   return !level.wrapY && b.y > ARENA_H + TILE;
 }
 
-function moveX(level: Level, b: Body): void {
-  if (b.vx === 0) return;
-  b.x += b.vx;
+/** Moves a body sideways by dx (less than one tile), stopping at walls. Used when players push each other. */
+export function shiftX(level: Level, b: Body, dx: number): void {
+  moveX(level, b, dx);
+  wrapBody(level, b);
+}
+
+/** Keeps the position inside the arena on wrapping levels. */
+export function wrapBody(level: Level, b: Body): void {
+  if (level.wrapX) b.x = mod(b.x, ARENA_W);
+  if (level.wrapY) b.y = mod(b.y, ARENA_H);
+}
+
+/** Moves by dx and returns true if a wall stopped the body. */
+function moveX(level: Level, b: Body, dx: number): boolean {
+  if (dx === 0) return false;
+  b.x += dx;
   const r0 = Math.floor(b.y / TILE);
   const r1 = Math.floor((b.y + PHYSICS.height - EPS) / TILE);
-  const col = b.vx > 0 ? Math.floor((b.x + PHYSICS.width - EPS) / TILE) : Math.floor(b.x / TILE);
+  const col = dx > 0 ? Math.floor((b.x + PHYSICS.width - EPS) / TILE) : Math.floor(b.x / TILE);
   for (let r = r0; r <= r1; r++) {
     if (!isSolid(tileAt(level, col, r))) continue;
-    b.x = b.vx > 0 ? col * TILE - PHYSICS.width : (col + 1) * TILE;
-    b.vx = 0;
-    return;
+    b.x = dx > 0 ? col * TILE - PHYSICS.width : (col + 1) * TILE;
+    return true;
   }
+  return false;
 }
 
 function moveY(level: Level, b: Body): void {

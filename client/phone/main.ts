@@ -66,9 +66,7 @@ function handleMessage(msg: ServerMsg): void {
       sendInput();
       break;
     case 'st':
-      $('host-badge').hidden = !msg.isHost;
-      $('start-button').hidden = !(msg.isHost && msg.phase === 'lobby');
-      $('phase').textContent = msg.phase === 'lobby' && msg.isHost ? "You're the host" : (PHASE_TEXT[msg.phase] ?? '');
+      onState(msg);
       break;
     case 'buzz':
       navigator.vibrate?.(msg.pattern);
@@ -87,6 +85,30 @@ const PHASE_TEXT: Partial<Record<Phase, string>> = {
   paused: 'Paused by host',
   out: "You're out — watch the TV",
 };
+
+function onState(msg: StateMsg): void {
+  $('host-badge').hidden = !msg.isHost;
+  $('start-button').hidden = !(msg.isHost && msg.phase === 'lobby');
+  const lives = $('lives');
+  lives.hidden = msg.lives === null;
+  lives.textContent = `♥ ${msg.lives ?? ''}`;
+
+  pad.classList.toggle('dead', !!msg.dead);
+  pad.classList.toggle('out', msg.phase === 'out');
+
+  let text = PHASE_TEXT[msg.phase] ?? '';
+  if (msg.phase === 'lobby' && msg.isHost) text = "You're the host";
+  if (msg.dead) text = 'Respawning…';
+  $('phase').textContent = text;
+
+  if (msg.phase === 'results' && msg.stats) {
+    const s = msg.stats;
+    const title = s.result === 'win' ? 'You won the round!' : s.result === 'draw' ? 'Draw!' : 'Round over';
+    showMessage(`${title}\n\nKills ${s.kills} · Deaths ${s.deaths} · Best streak ${s.bestStreak}`);
+  } else if (state.joined && messageText.textContent?.includes('Best streak')) {
+    hideMessage();
+  }
+}
 
 function onError(msg: ErrorMsg): void {
   conn.stop();
