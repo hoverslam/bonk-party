@@ -3,10 +3,15 @@ import { loadConfig } from './config.js';
 import { log } from './log.js';
 
 const config = loadConfig();
-const { server } = createApp({ publicUrl: config.publicUrl });
+const { server, version } = createApp({ publicUrl: config.publicUrl, limits: config.limits, trustProxy: config.trustProxy });
 
 server.listen(config.port, () => {
-  log.info(`Stomp War listening on port ${config.port}${config.publicUrl ? `, public URL ${config.publicUrl}` : ''}`);
+  log.info(`Stomp War listening on port ${config.port}${config.publicUrl ? `, public URL ${config.publicUrl}` : ''}, assets version ${version}`);
+  const l = config.limits;
+  log.info(
+    `Limits: ${l.maxRooms} rooms, ${l.maxConnections} connections, ${l.maxConnectionsPerIp} connections and ${l.maxRoomsPerIp} rooms per address; ` +
+      `${config.trustProxy ? 'addresses from X-Forwarded-For' : 'X-Forwarded-For ignored'}`,
+  );
 });
 
 // Node as PID 1 in a container ignores SIGTERM unless it is handled.

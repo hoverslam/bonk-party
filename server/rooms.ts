@@ -22,6 +22,8 @@ import { log } from './log.js';
 
 /** One WebSocket connection, as seen by the room logic. */
 export interface Peer {
+  /** The visitor's internet address, for the per-address limits (12.5). */
+  ip: string;
   send(msg: object): void;
   close(): void;
 }
@@ -32,6 +34,9 @@ export interface RoomOptions {
   phoneGraceMs: number;
   /** How long a room waits for its TV to come back. */
   tvGraceMs: number;
+  /** Rooms at the same time, and rooms created from one address (12.5). */
+  maxRooms: number;
+  maxRoomsPerIp: number;
 }
 
 interface Slot {
@@ -46,6 +51,8 @@ interface Slot {
 interface Room {
   code: string;
   token: string;
+  /** The address the room was created from. */
+  ip: string;
   tv: Peer | null;
   tvGrace: NodeJS.Timeout | null;
   slots: (Slot | null)[];
@@ -142,9 +149,21 @@ export class Rooms {
       return;
     }
 
+    // A new room. Rooms that are running are never affected by the limits (12.5).
+    if (this.rooms.size >= this.opts.maxRooms) {
+      log.warn(`Refused a new room: ${this.rooms.size} rooms (MAX_ROOMS)`);
+      return this.reject(peer, 'busy');
+    }
+    const fromIp = [...this.rooms.values()].filter((r) => r.ip === peer.ip).length;
+    if (fromIp >= this.opts.maxRoomsPerIp) {
+      log.warn(`Refused a new room for ${peer.ip}: it has ${fromIp} rooms (MAX_ROOMS_PER_IP)`);
+      return this.reject(peer, 'too_many');
+    }
+
     const room: Room = {
       code: this.newCode(),
       token: newToken(),
+      ip: peer.ip,
       tv: peer,
       tvGrace: null,
       slots: Array.from({ length: SLOT_COUNT }, () => null),

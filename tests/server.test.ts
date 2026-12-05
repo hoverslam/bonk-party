@@ -12,7 +12,8 @@ let base: string;
 
 before(async () => {
   setLogLevel('warn');
-  app = createApp({ publicUrl: '', phoneGraceMs: 150, tvGraceMs: 150 });
+  // The tests open many rooms from one address; the limits have their own tests (limits.test.ts).
+  app = createApp({ publicUrl: '', phoneGraceMs: 150, tvGraceMs: 150, limits: { maxRoomsPerIp: 100, maxConnectionsPerIp: 100 } });
   await new Promise<void>((resolve) => app.server.listen(0, '127.0.0.1', resolve));
   base = `127.0.0.1:${(app.server.address() as AddressInfo).port}`;
 });

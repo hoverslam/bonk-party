@@ -15,6 +15,7 @@ import {
 } from '../../shared/protocol.js';
 import { CHARACTER_NAMES, SLOT_COLORS, characterIdleUrl } from '../common/slots.js';
 import { Connection } from '../common/socket.js';
+import { playAwakeVideo } from './awake.js';
 
 type ServerMsg = JoinedMsg | ErrorMsg | StateMsg | BuzzMsg | PongMsg;
 
@@ -229,6 +230,12 @@ function onError(msg: ErrorMsg): void {
     case 'room_full':
       showJoin('This game is full: 4 players have already joined.');
       return;
+    case 'busy':
+      showJoin('Server busy, try again later.');
+      return;
+    case 'too_many':
+      showJoin('Too many games from your network.');
+      return;
     default:
       showJoin('Something went wrong. Please try again.');
   }
@@ -283,6 +290,7 @@ joinForm.addEventListener('submit', (e) => {
   localStorage.setItem(NAME_KEY, state.name);
   joinError.textContent = '';
   goFullscreen();
+  keepAwakeOnTap();
   conn.start();
 });
 
@@ -302,18 +310,26 @@ function goFullscreen(): void {
   }
 }
 
-// --- Keep the screen on (10.1). Wake Lock needs HTTPS; the plain-HTTP fallback comes with hosting hardening. ---
+// --- Keep the screen on (10.1) ----------------------------------------------------------
+// Wake Lock where the browser offers it (HTTPS only). Otherwise, or when it is refused, a silent looping
+// video does the job; it can only start from a tap, so every tap on the controller makes sure it plays.
 
 let wakeLock: WakeLockSentinel | null = null;
+let useAwakeVideo = !('wakeLock' in navigator);
 
 async function keepAwake(): Promise<void> {
-  if (wakeLock || !('wakeLock' in navigator) || document.visibilityState !== 'visible') return;
+  if (useAwakeVideo || wakeLock || document.visibilityState !== 'visible') return;
   try {
     wakeLock = await navigator.wakeLock.request('screen');
     wakeLock.addEventListener('release', () => (wakeLock = null));
   } catch {
-    // Not allowed here (plain HTTP, low battery, ...).
+    useAwakeVideo = true; // refused (low battery, a browser setting): the next tap starts the video
   }
+}
+
+/** Called on every tap: starts or resumes the video when it is the way to keep the screen on. */
+function keepAwakeOnTap(): void {
+  if (useAwakeVideo) playAwakeVideo();
 }
 
 document.addEventListener('visibilitychange', () => {
@@ -366,6 +382,7 @@ function releaseAll(): void {
 const isUiButton = (target: EventTarget | null) => target instanceof Element && target.closest('button, #settings') !== null;
 
 pad.addEventListener('pointerdown', (e) => {
+  keepAwakeOnTap();
   if (isUiButton(e.target)) return;
   e.preventDefault();
   pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });

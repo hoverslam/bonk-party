@@ -28,6 +28,8 @@ export interface WsOptions {
   heartbeatMs: number;
   /** A connection that sends nothing (not even a pong) for this long is dropped. */
   idleTimeoutMs: number;
+  /** Messages beyond this many in one second are dropped (12.5). */
+  maxMessagesPerSecond: number;
 }
 
 /**
@@ -73,6 +75,10 @@ export class WsConnection {
   private closing = false;
   private closed = false;
   private lastSeen = Date.now();
+  private windowStart = 0;
+  private windowMessages = 0;
+  /** Messages dropped by the rate limit since the connection opened. */
+  dropped = 0;
   private readonly heartbeat: NodeJS.Timeout;
   private static readonly utf8 = new TextDecoder('utf-8', { fatal: true });
 
@@ -198,8 +204,19 @@ export class WsConnection {
     } catch {
       return this.fail(CLOSE_INVALID_DATA);
     }
-    this.onMessage(text);
+    if (this.overLimit()) this.dropped++;
+    else this.onMessage(text);
     return true;
+  }
+
+  /** Counts a message against the per-second limit. */
+  private overLimit(): boolean {
+    const now = Date.now();
+    if (now - this.windowStart >= 1000) {
+      this.windowStart = now;
+      this.windowMessages = 0;
+    }
+    return ++this.windowMessages > this.opts.maxMessagesPerSecond;
   }
 
   private writeFrame(opcode: number, payload: Buffer): void {

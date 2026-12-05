@@ -1,6 +1,8 @@
 // Loads sprites through assets/sprites/manifest.json.
 
-const SPRITES = '/assets/sprites/';
+import { ASSETS } from '../common/assets.js';
+
+const SPRITES = `${ASSETS}sprites/`;
 
 export interface SheetDef {
   file: string;

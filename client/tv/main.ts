@@ -24,6 +24,7 @@ import {
   type SettingsMsg,
   type StateMsg,
 } from '../../shared/protocol.js';
+import { ASSETS } from '../common/assets.js';
 import { Connection } from '../common/socket.js';
 import { drawArena, loadArena, type ArenaGfx, type CharacterSheets, type Sprites } from './arena.js';
 import { loadImage, loadManifest, loadSheet, spriteUrl, type Manifest, type Sheet } from './assets.js';
@@ -137,6 +138,9 @@ const announcer = new Announcer(audio, (slot) => displayName(slot));
   get settings() {
     return state.settings;
   },
+  get slots() {
+    return state.slots;
+  },
   audio,
 };
 
@@ -160,6 +164,13 @@ const conn = new Connection<ServerMsg>({
     for (let slot = 0; slot < SLOT_COUNT; slot++) inputs.setPhone(slot, 0);
   },
 });
+
+const TV_ERRORS: Partial<Record<string, string>> = {
+  replaced: 'This game was opened on another screen.',
+  busy: 'Server busy, try again later. Trying again in 30 seconds…',
+  too_many: 'Too many games from your network. Trying again in 30 seconds…',
+};
+const LIMIT_RETRY_MS = 30_000;
 
 function handleMessage(msg: ServerMsg): void {
   switch (msg.t) {
@@ -195,8 +206,10 @@ function handleMessage(msg: ServerMsg): void {
     case 'error':
       // 'replaced': this room was opened in another tab. Stop, so the two don't keep taking it from each other.
       conn.stop();
-      statusEl.textContent = msg.code === 'replaced' ? 'This game was opened on another screen.' : `Server error: ${msg.code}`;
+      statusEl.textContent = TV_ERRORS[msg.code] ?? `Server error: ${msg.code}`;
       statusEl.hidden = false;
+      // A server limit (12.5): the TV has no one to press a button, so it tries again by itself.
+      if (msg.code === 'busy' || msg.code === 'too_many') setTimeout(() => conn.start(), LIMIT_RETRY_MS);
       break;
   }
 }
@@ -373,7 +386,7 @@ let loadingGame = false;
 function loadLevels(): Promise<Level[]> {
   levels ??= Promise.all(
     Array.from({ length: LEVEL_COUNT }, async (_, i) => {
-      const res = await fetch(`/assets/levels/level${i + 1}.json`);
+      const res = await fetch(`${ASSETS}levels/level${i + 1}.json`);
       if (!res.ok) throw new Error(`Could not load level ${i + 1} (${res.status})`);
       return parseLevel((await res.json()) as LevelData);
     }),
@@ -763,7 +776,7 @@ async function main(): Promise<void> {
 /** assets/announcer/streaks.json, or the built-in thresholds if it is missing or broken (8.1). */
 async function loadStreaks(): Promise<StreakConfig> {
   try {
-    const res = await fetch('/assets/announcer/streaks.json');
+    const res = await fetch(`${ASSETS}announcer/streaks.json`);
     if (!res.ok) return DEFAULT_STREAKS;
     const config = (await res.json()) as Partial<StreakConfig>;
     return { ...DEFAULT_STREAKS, ...config };

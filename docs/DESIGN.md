@@ -20,7 +20,7 @@ An original browser game inspired by **Mario War** (Samuele Poletto, DOS, 2002):
 
 ## 2. What is taken from the original
 
-Only gameplay ideas are taken from Mario War. The name, characters, graphics, sounds, music and levels are this game's own or come from the CC0 packs in section 11 (see section 17).
+Only gameplay ideas are taken from Mario War. The name, characters, graphics, sounds, music and levels are this game's own or come from the CC0 packs in section 11 (see section 17). The exception is the announcer voice lines, which come from *Unreal Tournament 2004* and are not licensed for redistribution (section 17).
 
 | Original Mario War gameplay | This game |
 |---|---|
@@ -553,7 +553,7 @@ The phone is used in landscape, with both thumbs.
 - **Feedback:**
   - Vibration on death and on getting a kill (Android).
   - The screen flashes red on death and shows "Respawning…".
-- **Keep-awake:** the phone screen stays on during a match. This uses the Wake Lock feature where available (HTTPS) and a fallback trick on plain `http://`.
+- **Keep-awake:** the phone screen stays on during a match. This uses the Wake Lock feature where available (HTTPS). On plain `http://`, or when Wake Lock is refused, a tiny silent video (embedded in the page, 16 × 16 pixels, 1 second, with a silent sound track) plays in a loop and is never shown: phones leave the screen on while a video with sound plays. It starts with the Join tap, and every tap on the controller restarts it if the browser stopped it.
 
 ### 10.2 Why there is an Action button
 
@@ -748,7 +748,7 @@ All messages are small JSON objects.
 | Phone → server | `join` | `code`, `name`, `token` (when reconnecting) |
 | Server → phone | `joined` | `slot`, `token`, `isHost`, `name` (as cleaned up by the server) |
 | Server → TV | `player` | `slot`, `name` (null when the slot is free), `connected`, `host` |
-| Server → TV or phone | `error` | `code`: `no_room`, `room_full`, `room_closed`, `replaced` (opened again somewhere else) or `bad_request` |
+| Server → TV or phone | `error` | `code`: `no_room`, `room_full`, `room_closed`, `replaced` (opened again somewhere else), `busy` or `too_many` (a server limit, 12.5) or `bad_request` |
 | Phone → TV | `in` | `b`: button bitmask (left = 1, right = 2, down = 4, jump = 8, action = 16), `s`: sequence number. The server adds `slot`. |
 | TV → phone | `st` | `to`, `lives`, `item` (name and uses left), `phase` (lobby / countdown / play / paused / out / results), `isHost`, and when they apply: `dead` (waiting to respawn), `stats` (the round's result), `match` (the match's result), `waiting` (joined during a match), `settings` and `canStart` (in the lobby), `options` (to the host in the lobby: the level names) |
 | TV → phone | `buzz` | `to`, vibration pattern |
@@ -785,13 +785,14 @@ Free hosts often limit monthly traffic, so the server keeps downloads small:
 
 | What | How |
 |---|---|
-| Graphics and sounds | Cached by the browser for 7 days. Their addresses include the build version, so a new image version is downloaded fresh. |
-| Pages (HTML) | Not cached, so a new version always shows up. |
-| Code and level files (JS, JSON) | Compressed (gzip) once while the image is built, so the server spends no CPU on compression. |
+| Graphics, sounds and levels | Cached by the browser for 7 days. Their addresses include a version (`/assets/v-1a2b3c4d/…`): a hash of every asset's name, size and date, made when the server starts. A new image, or a changed mounted folder after a restart, gets new addresses, so the new files are downloaded fresh. The server fills the address into the pages. |
+| Pages (HTML) | Checked with the server each time (`no-cache` with an ETag), so a new version always shows up. |
+| Code (JS, CSS) | Checked with the server each time, like the pages. A file that didn't change answers `304 Not Modified` with no body. |
+| Code and JSON files | Compressed (gzip) once while the image is built (`scripts/compress.mjs`), so the server spends no CPU on compression. A `.gz` copy older than its file (an edited file in a mounted folder) is skipped. The pages are compressed once at start. |
 | Music | Only the start-screen and lobby tracks load at first. Each level's track loads while the countdown is shown, and the deciding-round and results tracks load when they're first needed. |
 | Phones | Load only the controller page, under 100 KB. No game graphics or sounds. |
 
-**Typical first visit for a TV:** about 0.2 MB of graphics, 1.4 MB of sound effects and placeholders, and 1–2 MB per music track as it's needed. Later visits load almost nothing thanks to the cache.
+**Typical first visit for a TV:** about 0.2 MB of graphics, 0.8 MB of sound effects, 1.4 MB of announcer lines, and 1–2 MB per music track as it's needed. Later visits load almost nothing thanks to the cache.
 
 ### 12.7 Web addresses
 
@@ -843,7 +844,7 @@ The TV builds the QR link from the address it was opened with. `PUBLIC_URL` over
 | `/app/assets/announcer` | Your announcer sounds, so they can be changed without rebuilding the image |
 | `/app/assets/levels` | Extra or edited levels |
 
-If nothing is mounted, the files built into the image are used.
+If nothing is mounted, the files built into the image are used. **After changing files in a mounted folder, restart the container:** the assets version (12.6) is worked out at start, and browsers keep the old files for 7 days until the version changes.
 
 ### 13.4 Requirements for the host
 
@@ -869,13 +870,16 @@ HTTPS is optional. If the host or a proxy in front of it provides HTTPS, the gam
 ```
 /
 ├── Dockerfile
+├── LICENSE                 MIT, for the code
 ├── README.md
-├── package.json            dev tools only: typescript, playwright (for the browser test)
+├── package.json            dev tools only: typescript (Playwright for the browser test is installed separately)
 ├── tsconfig.json
-├── server/                 Node server: static files, rooms, WebSocket
+├── docs/                   DESIGN.md (this document) and PLAYING.md (how to play, for players)
+├── scripts/                build helpers: copying static client files, gzip copies for the image
+├── server/                 Node server: static files and caching, rooms, WebSocket, limits
 ├── shared/                 game logic with no browser code: physics, rules, bots, streaks, level loading
 ├── client/
-│   ├── common/             code shared by both pages: the WebSocket connection, slot colors and characters
+│   ├── common/             code shared by both pages: the WebSocket connection, slot colors and characters, the assets' address
 │   ├── tv/                 TV page: canvas drawing, audio, HUD, lobby screens
 │   ├── phone/              phone controller page
 │   └── vendor/             qrcode.js + its MIT license
@@ -885,7 +889,7 @@ HTTPS is optional. If the host or a proxy in front of it provides HTTPS, the gam
 │   ├── sfx/                23 selected sound effects + sfx.json
 │   ├── announcer/          streaks.json + announcer.json + 16 sounds named by event
 │   └── music/              9 OGG tracks + music.json
-└── tests/                  unit tests and browser tests
+└── tests/                  unit tests, and browser/ with the browser test
 ```
 
 ---
@@ -899,10 +903,12 @@ HTTPS is optional. If the host or a proxy in front of it provides HTTPS, the gam
   - multi-kill and spree counting, and announcer priority,
   - hazards: spikes, saws, trampolines and falling platforms, and bots avoiding them,
   - host settings: only valid choices are taken,
+  - the server: rooms, messages, the safety limits (12.5) and the caching and compression rules (12.6),
   - level loading and checks: 20 × 15, at least 4 spawn points, every spot reachable from every spawn point, and every item box hittable from below. Routes are checked with the real physics, using the bots' navigation map.
-- **Browser test** (development only, not in the image):
-  - Headless Chrome, driven by Playwright (a development dependency only), opens the TV page plus four simulated phones.
-  - It plays a full round with bots and checks that a winner is declared and no errors appear.
+- **Browser test** (`npm run test:browser`, development only, not in the image):
+  - Headless Chrome, driven by Playwright, opens the TV page plus four simulated phones. Playwright is installed separately (`npm i -D playwright`, `npx playwright install chromium`), so `npm ci` and the image stay small.
+  - All four phones join and their buttons reach the TV. Then three leave, and the host plays a 1-life match against bots until the match results show.
+  - It checks that the match ends, that every asset address carries the version (12.6), and that no page errors or failed requests appear.
 - **Device checklist** before release:
   - Fire TV Cube (Silk): start, fullscreen, sound, 60 fps, overscan margins.
   - Android phone (Chrome): multi-touch, vibration, staying awake, reconnecting.
@@ -936,5 +942,5 @@ The game is built one milestone at a time, in this order. Each milestone builds 
 - **Sound effects:** *512 Sound Effects (8-bit style)* by SubspaceAudio — https://opengameart.org/content/512-sound-effects-8-bit-style
 - **Music:** *5 Chiptunes (Action)* and *4 Chiptunes (Adventure)* by Juhani Junkala (SubspaceAudio) — https://opengameart.org/content/5-chiptunes-action and https://opengameart.org/content/4-chiptunes-adventure
 - **QR codes:** *qrcode-generator* by Kazuhiko Arase (MIT license)
-- **Announcer voice lines:** to be provided.
+- **Announcer voice lines:** the *Unreal Tournament 2004* announcer, © Epic Games, from The Sounds Resource — https://sounds.spriters-resource.com/pc_computer/unrealtournament2004/asset/417097/ . Not covered by the project's license and not licensed for redistribution (see the README).
 - **No Nintendo names, characters, graphics or sounds are used.**

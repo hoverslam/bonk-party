@@ -99,6 +99,8 @@ export type ErrorCode =
   | 'room_full' // join: all 4 slots taken
   | 'room_closed' // the TV was gone for too long, the room was deleted
   | 'replaced' // the same TV or phone connected again from somewhere else
+  | 'busy' // a server-wide limit is reached: rooms or connections (12.5)
+  | 'too_many' // a per-address limit is reached: rooms or connections from one network (12.5)
   | 'bad_request';
 
 // --- Server -> TV / phone -----------------------------------------------------

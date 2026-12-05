@@ -5,7 +5,7 @@
 // start screen calls unlock(). Until then everything is loaded but silent.
 // Missing or broken files are skipped silently (8.2).
 
-const ASSETS = '/assets/';
+import { ASSETS } from '../common/assets.js';
 
 export interface Volumes {
   sfx: number;
