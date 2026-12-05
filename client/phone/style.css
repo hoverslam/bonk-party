@@ -200,35 +200,64 @@ body {
   opacity: 0.4;
 }
 
-/* Host settings in the lobby (3.7), between the d-pad and the face buttons. */
+#pause-button {
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  padding: 5px 14px;
+  border: 2px solid var(--slot);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--fg);
+}
+
+/* Host settings in the lobby (3.7): they take the whole screen under the bar, in two columns. */
+#pad.host-lobby #buttons {
+  display: none;
+}
+
 #settings {
   position: absolute;
-  top: 60px;
-  left: 50%;
-  transform: translateX(-50%);
+  inset: 47px 0 0 0;
+  padding: 8px calc(12px + env(safe-area-inset-right)) 12px calc(12px + env(safe-area-inset-left));
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px 16px;
+  align-content: start;
+  overflow-y: auto;
+  touch-action: pan-y;
+  font-size: 13px;
+}
+
+.setting {
   display: flex;
   flex-direction: column;
-  align-items: center;
-  gap: 6px;
-  font-size: 14px;
+  gap: 3px;
+  min-width: 0;
 }
 
 .setting-name {
   opacity: 0.75;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .choice {
   display: flex;
+  flex-wrap: wrap;
   border: 2px solid var(--slot);
   border-radius: 8px;
   overflow: hidden;
 }
 
 .choice button {
+  flex: 1 1 auto;
+  min-width: 28px;
   font: inherit;
-  font-size: 15px;
+  font-size: 14px;
   font-weight: 700;
-  padding: 7px 14px;
+  padding: 6px 6px;
   border: 0;
   background: transparent;
   color: var(--fg);
@@ -310,6 +339,46 @@ body {
   bottom: 8vmin;
   width: 25vmin;
   height: 25vmin;
+}
+
+/* --- Pause (3.1) ------------------------------------------------------------------- */
+
+#paused {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 20px;
+  background: rgba(20, 19, 31, 0.92);
+  font-size: 22px;
+}
+
+#paused-text {
+  margin: 0;
+}
+
+#paused-buttons {
+  display: flex;
+  gap: 16px;
+}
+
+#paused-buttons button {
+  font: inherit;
+  font-size: 20px;
+  font-weight: 700;
+  padding: 14px 26px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--slot);
+  color: #111;
+}
+
+#paused-buttons #end-button {
+  background: transparent;
+  border: 2px solid var(--slot);
+  color: var(--fg);
 }
 
 /* --- Messages and portrait warning ---------------------------------------------- */

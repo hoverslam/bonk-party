@@ -1,5 +1,5 @@
-// The game world and its rules (DESIGN.md 3.2-3.6, 5): a level, the players in it, stomps,
-// power-ups, lives, deaths, respawns and the end of a round. Runs on the TV, one step per fixed update.
+// The game world and its rules (DESIGN.md 3.2-3.6, 5, 7): a level, the players in it, stomps,
+// power-ups, hazards, lives, deaths, respawns and the end of a round. Runs on the TV, one step per fixed update.
 
 import {
   ITEMS,
@@ -15,7 +15,8 @@ import {
   type PowerUp,
   type Projectile,
 } from './items.js';
-import { ARENA_H, ARENA_W, COLS, TILE, Tile, type Level } from './level.js';
+import { HAZARDS, findFallingPlatforms, sawAt, touchesSaw, touchesSpikes, type FallingPlatform } from './hazards.js';
+import { ARENA_H, ARENA_W, COLS, ROWS, TILE, Tile, mod, type Level } from './level.js';
 import { DOUBLE_JUMP_SPIN, PHYSICS, isOutOfArena, shiftX, spawnBody, stepBody, wrapBody, type Body, type Input } from './physics.js';
 import { Button, SLOT_COUNT } from './protocol.js';
 
@@ -72,7 +73,8 @@ export interface Player {
   cooldown: number;
 }
 
-export type DeathCause = 'stomp' | 'fall' | 'star' | 'fireball' | 'spikedBall';
+/** 'hazard': spikes or a saw. Like a fall, it has no killer (3.2). */
+export type DeathCause = 'stomp' | 'fall' | 'hazard' | 'star' | 'fireball' | 'spikedBall';
 
 export type GameEvent =
   | { type: 'spawn'; slot: number }
@@ -90,6 +92,10 @@ export type GameEvent =
   | { type: 'shieldBreak'; slot: number }
   | { type: 'jump'; slot: number }
   | { type: 'doubleJump'; slot: number }
+  | { type: 'trampoline'; slot: number; col: number; row: number }
+  /** A falling platform starts to drop, and comes back. */
+  | { type: 'platformFalls'; col: number; row: number }
+  | { type: 'platformBack'; col: number; row: number }
   /** Round start: 3, 2, 1, then 0 for Go (3.1). */
   | { type: 'countdown'; n: number };
 
@@ -120,6 +126,9 @@ export interface World {
   nextId: number;
   /** Updates until a broken box comes back; null: power-ups are off, no boxes. */
   boxRespawnTicks: number | null;
+  platforms: FallingPlatform[];
+  /** Updates the saws have moved: they stand still during the countdown, like the players. */
+  sawTicks: number;
 }
 
 export interface WorldOptions {
@@ -150,6 +159,8 @@ export function createWorld(source: Level, opts: WorldOptions = {}): World {
     projectiles: [],
     nextId: 1,
     boxRespawnTicks,
+    platforms: findFallingPlatforms(level),
+    sawTicks: 0,
   };
 }
 
@@ -196,6 +207,7 @@ export function stepWorld(world: World, inputs: Input[]): void {
   const none: Input = { held: 0, jumpPressed: false };
   const counting = world.round.phase === 'countdown';
   if (counting) countDown(world);
+  else world.sawTicks++;
 
   for (const p of playersOf(world)) {
     p.stateTicks++;
@@ -218,6 +230,7 @@ export function stepWorld(world: World, inputs: Input[]): void {
         stepBody(world.level, p.body, input);
         if (p.body.jumped) world.events.push({ type: 'jump', slot: p.slot });
         if (p.body.spin === DOUBLE_JUMP_SPIN) world.events.push({ type: 'doubleJump', slot: p.slot });
+        if (p.body.trampoline) world.events.push({ type: 'trampoline', slot: p.slot, ...p.body.trampoline });
         if (p.invulnerable > 0) p.invulnerable--;
         if (p.star > 0) p.star--;
         if (p.shield > 0) p.shield--;
@@ -226,6 +239,7 @@ export function stepWorld(world: World, inputs: Input[]): void {
         if (p.body.bumped) hitBox(world, p, p.body.bumped);
         if (input.actionPressed) useItem(world, p);
         if (isOutOfArena(world.level, p.body)) kill(world, p, null, 'fall');
+        else touchHazards(world, p);
         break;
       }
       case 'dead':
@@ -244,6 +258,7 @@ export function stepWorld(world: World, inputs: Input[]): void {
   }
 
   if (counting) return;
+  updatePlatforms(world);
   updateBoxes(world);
   updateItems(world);
   updateProjectiles(world);
@@ -259,6 +274,61 @@ function countDown(world: World): void {
   if (round.countdown <= 0) {
     round.phase = 'playing';
     world.events.push({ type: 'countdown', n: 0 });
+  }
+}
+
+// --- Hazards and falling platforms (7.1) -------------------------------------------------------
+
+/** Spikes and saws kill, unless the player is protected (3.2); a shield bounces them away. */
+function touchHazards(world: World, p: Player): void {
+  const { level } = world;
+  const b = p.body;
+  let fromX: number | null = null;
+  if (touchesSpikes(level, b.x, b.y, PHYSICS.width, PHYSICS.height)) fromX = b.x + PHYSICS.width / 2;
+  else if (touchesSaw(level, world.sawTicks, b.x, b.y, PHYSICS.width, PHYSICS.height)) {
+    // Bounce away from the saw that hit (with a shield).
+    const cx = b.x + PHYSICS.width / 2;
+    const saws = level.saws.map((saw) => sawAt(saw, world.sawTicks));
+    saws.sort((s1, s2) => Math.abs(delta(cx, s1.x, ARENA_W, level.wrapX)) - Math.abs(delta(cx, s2.x, ARENA_W, level.wrapX)));
+    fromX = saws[0]!.x;
+  }
+  if (fromX === null) return;
+  const result = hurt(world, p, null, 'hazard', fromX);
+  // A shield on spikes: bounce up and out, not along the spikes.
+  if (result === 'blocked' && fromX === b.x + PHYSICS.width / 2) b.vy = -PHYSICS.jumpSpeed;
+}
+
+/** Falling platforms: stood on, they shake, drop after 0.5 s and come back 4 s later. */
+function updatePlatforms(world: World): void {
+  if (world.platforms.length === 0) return;
+  const { level } = world;
+  for (const p of playersOf(world)) {
+    if (p.state !== 'alive' || !p.body.onGround) continue;
+    const b = p.body;
+    let row = Math.floor((b.y + PHYSICS.height + 1) / TILE);
+    if (level.wrapY) row = mod(row, ROWS);
+    for (let c = Math.floor(b.x / TILE); c <= Math.floor((b.x + PHYSICS.width - 1e-6) / TILE); c++) {
+      const col = level.wrapX ? mod(c, COLS) : c;
+      const platform = world.platforms.find((f) => f.col === col && f.row === row && f.state === 'idle');
+      if (platform) {
+        platform.state = 'shaking';
+        platform.ticks = 0;
+      }
+    }
+  }
+  for (const f of world.platforms) {
+    f.ticks++;
+    if (f.state === 'shaking' && f.ticks >= HAZARDS.fallDelay) {
+      f.state = 'gone';
+      f.ticks = 0;
+      setTile(level, f.col, f.row, Tile.Empty);
+      world.events.push({ type: 'platformFalls', col: f.col, row: f.row });
+    } else if (f.state === 'gone' && f.ticks >= HAZARDS.fallReturn) {
+      f.state = 'idle';
+      f.ticks = 0;
+      setTile(level, f.col, f.row, Tile.Falling);
+      world.events.push({ type: 'platformBack', col: f.col, row: f.row });
+    }
   }
 }
 

@@ -27,6 +27,9 @@ export class Audio {
   private musicFiles: Record<string, string> = {};
   private readonly tracks = new Map<string, { el: HTMLAudioElement; gain: GainNode }>();
   private currentTrack: string | null = null;
+  /** Music setting (3.7): when off, the track that should play is remembered but stays silent. */
+  private musicOn = true;
+  private wantedTrack: string | null = null;
   private announcerVoice: AudioBufferSourceNode | null = null;
 
   constructor() {
@@ -53,24 +56,29 @@ export class Audio {
     if (track) void track.el.play().catch(() => {});
   }
 
-  /** Loads the volumes, the effects and an announcer pack. Never fails: what can't load stays silent. */
-  async load(pack = 'default'): Promise<void> {
-    const [volumes, sfxFiles, packFile, music] = await Promise.all([
+  /** Loads the volumes, the effects and the announcer lines. Never fails: what can't load stays silent. */
+  async load(): Promise<void> {
+    const [volumes, sfxFiles, music] = await Promise.all([
       getJson<Partial<Volumes>>(`${ASSETS}audio.json`),
       getJson<Record<string, string>>(`${ASSETS}sfx/sfx.json`),
-      getJson<{ sounds: Record<string, string> }>(`${ASSETS}announcer/${pack}/pack.json`),
       getJson<Record<string, string>>(`${ASSETS}music/music.json`),
     ]);
     this.setVolumes({ ...DEFAULT_VOLUMES, ...volumes });
     this.musicFiles = music ?? {};
     // A track asked for before the list was loaded starts now.
-    const wanted = this.currentTrack;
-    this.currentTrack = null;
+    const wanted = this.wantedTrack;
+    this.wantedTrack = this.currentTrack = null;
     if (wanted) this.music(wanted);
     await Promise.all([
       ...Object.entries(sfxFiles ?? {}).map(([name, file]) => this.decode(`${ASSETS}sfx/${file}`, this.sfx, name)),
-      ...Object.entries(packFile?.sounds ?? {}).map(([name, file]) => this.decode(`${ASSETS}announcer/${pack}/${file}`, this.announcer, name)),
+      this.loadAnnouncer(),
     ]);
+  }
+
+  /** The announcer lines listed in assets/announcer/announcer.json (8.2). Events without a sound stay silent. */
+  private async loadAnnouncer(): Promise<void> {
+    const files = await getJson<Record<string, string>>(`${ASSETS}announcer/announcer.json`);
+    await Promise.all(Object.entries(files ?? {}).map(([name, file]) => this.decode(`${ASSETS}announcer/${file}`, this.announcer, name)));
   }
 
   setVolumes(v: Volumes): void {
@@ -89,12 +97,13 @@ export class Audio {
 
   /**
    * Plays an announcer line, cutting off the one before (only one at a time, 8.1).
-   * Returns its length in seconds, or null if there is no sound for it.
+   * Returns its length in seconds, or null if there is no sound for it. With play false (the
+   * announcer is switched off) it only tells the length.
    */
-  announce(event: string): number | null {
+  announce(event: string, play = true): number | null {
     const buffer = this.announcer.get(event);
     if (!buffer) return null;
-    if (!this.ctx || this.ctx.state !== 'running') return buffer.duration;
+    if (!play || !this.ctx || this.ctx.state !== 'running') return buffer.duration;
     try {
       this.announcerVoice?.stop();
     } catch {
@@ -104,8 +113,22 @@ export class Audio {
     return buffer.duration;
   }
 
+  /** Music on or off (3.7). Switching it back on starts the track that should be playing. */
+  setMusicOn(on: boolean): void {
+    if (on === this.musicOn) return;
+    this.musicOn = on;
+    const wanted = this.wantedTrack;
+    if (on) this.music(wanted);
+    else {
+      this.fadeOutMusic(MUSIC_FADE_S);
+      this.wantedTrack = wanted;
+    }
+  }
+
   /** Switches to a looping music track by its name in music.json (null: no music). */
   music(name: string | null): void {
+    this.wantedTrack = name;
+    if (!this.musicOn) return;
     if (name === this.currentTrack) return;
     if (this.currentTrack) this.fadeTrack(this.currentTrack, MUSIC_FADE_S);
     this.currentTrack = name;
@@ -122,6 +145,7 @@ export class Audio {
   fadeOutMusic(seconds = 1.5): void {
     if (this.currentTrack) this.fadeTrack(this.currentTrack, seconds);
     this.currentTrack = null;
+    this.wantedTrack = null;
   }
 
   private track(name: string): { el: HTMLAudioElement; gain: GainNode } | null {

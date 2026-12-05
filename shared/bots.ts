@@ -8,20 +8,22 @@
 // Deciding: every few updates the bot tries the same button plans from where it really is, against where
 // it expects the others to be, and takes the plan with the best outcome: stomping someone first, then the
 // shortest route to its target and being above the others. Plans that get it stomped or touch a hazard
-// lose. It sees the others with a delay (its reaction time), which is what the difficulty mostly changes.
+// (spikes, or a saw where the saw will be by then) lose. Trampolines and falling platforms need nothing
+// special: the plans run with the real physics, and the map is built from it. It sees the others with a delay (its reaction time), which is what the difficulty mostly changes.
 
 import type { Player, World } from './game.js';
+import { touchesSaw, touchesSpikes } from './hazards.js';
 import { ITEMS, itemSize, moveItem, moveProjectile, type PowerUp, type Projectile } from './items.js';
 import { ARENA_H, ARENA_W, COLS, ROWS, TILE, Tile, isPlatform, isSolid, mod, tileAt, type Level } from './level.js';
 import { PHYSICS, isOutOfArena, spawnBody, stepBody, type Body, type Input } from './physics.js';
-import { Button, SLOT_COUNT } from './protocol.js';
+import { Button, SLOT_COUNT, type Difficulty } from './protocol.js';
 
 const W = PHYSICS.width;
 const H = PHYSICS.height;
 /** Same as RULES.stompTolerance in game.ts (kept here to avoid a circular import). */
 const STOMP_TOLERANCE = 4;
 
-export type Difficulty = 'easy' | 'normal' | 'hard';
+export type { Difficulty };
 
 interface Skill {
   /** Reaction delay: the bot sees the others as they were this many updates ago (6). */
@@ -142,14 +144,9 @@ function canStop(level: Level, landed: Body): boolean {
   return true;
 }
 
-/** Spikes kill (3.2). The deadly area of a spike tile is refined with the hazards in M7; for now the whole tile. */
+/** Spikes kill (3.2). Saws move, so they are checked with the time, in the bots' meetings check. */
 function touchesHazard(level: Level, b: Body): boolean {
-  const c0 = Math.floor(b.x / TILE);
-  const c1 = Math.floor((b.x + W - 1e-6) / TILE);
-  const r0 = Math.floor(b.y / TILE);
-  const r1 = Math.floor((b.y + H - 1e-6) / TILE);
-  for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) if (tileAt(level, c, r) === Tile.Spikes) return true;
-  return false;
+  return touchesSpikes(level, b.x, b.y, W, H);
 }
 
 // --- Navigation map ---------------------------------------------------------------------------
@@ -162,12 +159,15 @@ export interface NavMap {
   nodeAt: Int16Array;
   /** Shortest travel time in updates from node a to node b: dist[a * nodes.length + b]. Infinity if unreachable. */
   dist: Float64Array;
+  /** Per item box ("col,row"): the nodes from which a jump hits it from below. */
+  boxFrom: Map<string, number[]>;
 }
 
 function standable(level: Level, col: number, row: number): boolean {
   if (row < 0 || row >= ROWS) return false;
   const here = tileAt(level, col, row);
-  if (isSolid(here) || here === Tile.Spikes) return false;
+  // Nobody stands on spikes, or under a trampoline's pad.
+  if (isSolid(here) || here === Tile.Spikes || here === Tile.Trampoline) return false;
   if (!level.wrapY && row + 1 >= ROWS) return false;
   const below = tileAt(level, col, row + 1);
   return isSolid(below) || isPlatform(below);
@@ -191,13 +191,22 @@ export function navMap(level: Level): NavMap {
   }
   const n = nodes.length;
   const dist = new Float64Array(n * n).fill(Infinity);
-  const map: NavMap = { level, nodes, nodeAt, dist };
+  const boxFrom = new Map<string, number[]>();
+  const map: NavMap = { level, nodes, nodeAt, dist, boxFrom };
   const link = (a: number, b: number, cost: number) => {
     if (a !== b && cost < dist[a * n + b]!) dist[a * n + b] = cost;
   };
 
   nodes.forEach(({ col, row }, a) => {
     dist[a * n + a] = 0;
+    const hitsBox: Check = (b) => {
+      if (b.bumped && tileAt(level, b.bumped.col, b.bumped.row) === Tile.Box) {
+        const key = `${b.bumped.col},${b.bumped.row}`;
+        const from = boxFrom.get(key) ?? [];
+        if (!from.includes(a)) boxFrom.set(key, [...from, a]);
+      }
+      return null;
+    };
     // Walking to the next tile.
     for (const dc of [-1, 1]) {
       const c = level.wrapX ? mod(col + dc, COLS) : col + dc;
@@ -210,7 +219,7 @@ export function navMap(level: Level): NavMap {
         b.vx = vx;
         b.onGround = true;
         b.coyote = PHYSICS.coyoteUpdates;
-        const r = simulate(level, b, p, 0, 180);
+        const r = simulate(level, b, p, 0, 180, hitsBox);
         if (r.outcome !== 'land') continue;
         const to = nodeOf(map, r.body);
         if (to >= 0) link(a, to, r.frames);
@@ -333,6 +342,7 @@ const KEEP_PLAN = 2; // a small bonus for sticking to the current plan, so bots 
 const ABOVE_WEIGHT = 0.3; // per pixel of being above (or below) a nearby opponent
 const NEAR = 96;
 const WANDER_UPDATES = 180;
+const SAW_LOOKAHEAD = 30;
 
 const IDLE: Plan = plan(0, 0, 0, 0);
 
@@ -428,7 +438,8 @@ export class Bots {
     const value = (kind: PowerUp | null) => (kind ? this.itemValue(me, kind) : 0);
     const pickedUp = (r: SimResult) => value(items.find((i) => touchesTrack(level, r.body, i, r.frames))?.kind ?? null);
 
-    const evaluate = (p: Plan, offset: number) => this.cost(level, me, p, offset, goal, opponents, check, pickedUp);
+    const danger = this.danger(world, me);
+    const evaluate = (p: Plan, offset: number) => this.cost(level, me, p, offset, goal, opponents, check, danger, pickedUp);
     let best = { plan: bot.plan, offset: bot.t, cost: evaluate(bot.plan, bot.t) - KEEP_PLAN };
     for (const p of me.body.onGround ? GROUND_PLANS : airPlans(holdingJump, me.body.airJumpsLeft > 0)) {
       const cost = evaluate(p, 0);
@@ -454,17 +465,20 @@ export class Bots {
     goal: number,
     opponents: Opponent[],
     check: Check,
+    danger: Check,
     pickedUp: (r: SimResult) => number,
   ): number {
     const r = simulate(level, me.body, p, offset, 120, check);
     if (r.outcome === 'kill' || r.outcome === 'pickup' || r.outcome === 'box') {
       // Only go for it if the plan is safe even when it doesn't work out (the opponent or item moves).
-      if (simulate(level, me.body, p, offset, 120).outcome === 'death') return DEATH;
+      if (simulate(level, me.body, p, offset, 120, danger).outcome === 'death') return DEATH;
       if (r.outcome === 'kill') return KILL + r.frames;
       if (r.outcome === 'box') return (me.item ? BOX / 3 : BOX) + r.frames;
       return r.frames - pickedUp(r);
     }
     if (r.outcome === 'death') return DEATH - r.frames;
+    // Where it ends up must stay safe for a moment: a saw may be on its way there.
+    if (r.outcome === 'land' && this.sawComing(level, r, danger)) return DEATH - r.frames - SAW_LOOKAHEAD;
     // Every plan counts at least MIN_FRAMES: walking off from standing still gains little in a few
     // updates, and must still look better than standing there.
     let cost = Math.max(r.frames, MIN_FRAMES);
@@ -485,6 +499,18 @@ export class Bots {
       cost += Math.max(0, STAR_RANGE - dist) * STAR_FEAR;
     }
     return cost;
+  }
+
+  /** After landing: does a saw run into the bot if it stays there for the next SAW_LOOKAHEAD updates? */
+  private sawComing(level: Level, r: SimResult, danger: Check): boolean {
+    if (level.saws.length === 0) return false;
+    const b = { ...r.body };
+    const none: Input = { held: 0, jumpPressed: false };
+    for (let t = 1; t <= SAW_LOOKAHEAD; t++) {
+      stepBody(level, b, none);
+      if (danger(b, r.frames + t)) return true;
+    }
+    return false;
   }
 
   /** How much a power-up is worth to this bot right now, in updates of travel. */
@@ -591,7 +617,9 @@ export class Bots {
   private meetings(world: World, me: Player, opponents: Opponent[], items: Track[], shots: Track[]): Check {
     const level = world.level;
     const { wrapX, wrapY } = level;
+    const danger = this.danger(world, me);
     return (b, t) => {
+      if (danger(b, t)) return 'death';
       const safe = me.invulnerable - t > 0 || me.star - t > 0;
       for (const o of opponents) {
         if (t >= o.path.length) continue;
@@ -615,6 +643,13 @@ export class Bots {
       }
       return null;
     };
+  }
+
+  /** Touching a saw where it will be at update t (the saws' routes are known, no reaction delay needed). */
+  private danger(world: World, me: Player): Check {
+    const level = world.level;
+    if (level.saws.length === 0) return () => null;
+    return (b, t) => (me.invulnerable - t <= 0 && me.star - t <= 0 && touchesSaw(level, world.sawTicks + t, b.x, b.y, W, H) ? 'death' : null);
   }
 
   /**
@@ -674,10 +709,8 @@ export class Bots {
       }
       for (const box of world.boxes) {
         if (box.state !== 'idle') continue;
-        // Stand under it: the first surface below, at most 3 empty rows down (DESIGN.md 4).
-        const node = this.nodeBelow(box.col * TILE + TILE / 2, (box.row + 1) * TILE);
-        if (node < 0 || this.map.nodes[node]!.row - box.row > 4) continue;
-        consider(null, node, time(node) + 100 - (me.item ? 50 : 200));
+        // Go where a jump (or a trampoline) reaches it: the nearest of those places.
+        for (const node of this.map.boxFrom.get(`${box.col},${box.row}`) ?? []) consider(null, node, time(node) + 100 - (me.item ? 50 : 200));
       }
     }
     const chosen = best as { slot: number | null; node: number; score: number } | null;

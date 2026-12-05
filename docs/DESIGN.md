@@ -42,13 +42,13 @@ Only gameplay ideas are taken from Mario War. The name, characters, graphics, so
 2. **Setup.** The host picks the level and settings on their phone (see 3.7). Empty slots show "CPU".
 3. **Countdown.** The announcer counts "3, 2, 1, Go!". Players can't move until "Go!".
 4. **Round.** Players play until one is left (see 3.5).
-5. **Round results.** Shows the winner, kills, deaths and best streak for 5 seconds.
-6. **Next round or match end.** If someone reached the number of round wins needed, the match results are shown and everyone returns to the lobby.
+5. **Round results.** Shows the winner, the round wins so far, kills, deaths and best streak for 5 seconds.
+6. **Next round or match end.** If someone reached the number of round wins needed, the match results are shown for 10 seconds and everyone returns to the lobby.
 
 **Pausing and ending early**
 
-- **Pause:** the host can pause at any time during a round. The TV dims the arena and shows "PAUSED". Only the host can resume. After resuming, a short "3, 2, 1" countdown runs before play continues.
-- **End match:** the host can end the match from the pause screen. The TV shows the match results so far, then everyone returns to the lobby.
+- **Pause:** the host can pause at any time during a round's countdown or play, but not once the round is decided. The TV dims the arena and shows "PAUSED". Only the host can resume. After resuming, the "3, 2, 1, Go!" countdown runs again before play continues.
+- **End match:** the host can end the match from the pause screen. The TV shows the match results so far, then everyone returns to the lobby. The player with the most round wins is the winner. If nobody has a round win, or several players share the most, the results say "MATCH OVER" without a winner.
 - **All humans leave:** if no human phone is connected for 30 seconds during a match (the same grace period as a single disconnect, see 12.3), the match ends and the TV returns to the lobby. Bots never play on alone.
 
 ### 3.2 Lives and deaths
@@ -96,13 +96,17 @@ Only gameplay ideas are taken from Mario War. The name, characters, graphics, so
 | Level | 1–5, or Random each round | Random |
 | Lives | 1–10 | 5 |
 | Rounds to win | 1, 2, 3, 5 | 2 |
-| CPU players | Fill to 4, Off | Fill to 4 |
+| CPU players | Fill, Off | Fill |
 | Power-ups | Off, Few, Normal, Many | Normal |
 | CPU difficulty | Easy, Normal, Hard | Normal |
 | Announcer | On, Off | On |
-| Announcer pack | `default` and any other installed pack (8.2) | `default` |
 | Music | On, Off | On |
 | Screen crunch | On, Off | On |
+
+- Settings can only be changed in the lobby. They stay the same for the whole match.
+- *Screen crunch: Off* also switches off the shaking from the POW shockwave.
+- *Announcer: Off* silences the voice. The text is still shown (8.1).
+- The TV checks every setting the host's phone sends against the choices above and ignores anything else.
 
 ---
 
@@ -169,16 +173,16 @@ Only gameplay ideas are taken from Mario War. The name, characters, graphics, so
 
 ## 6. CPU bots
 
-- With **CPU players: Fill to 4** (the default), bots fill every slot no human has joined at the start of a round, so there are always 4 players.
+- With **CPU players: Fill** (the default), bots fill every slot no human has joined at the start of a round, so there are always 4 players.
 - With **CPU players: Off**, only humans play. A match needs at least 2 players, so Start stays disabled until a second phone joins.
 - A bot produces the **same input as a phone** (left, right, down, jump, action), so bots follow exactly the same rules as humans.
-- **Navigation:** when a level loads, the game builds a map of all platform surfaces and how to move between them: walking, jumping, dropping down and wrapping around the edges. Bots use this map to find routes.
+- **Navigation:** when a level loads, the game builds a map of all platform surfaces and how to move between them: walking, jumping, dropping down, trampolines and wrapping around the edges. The moves are found by running the real physics, so every route on the map can really be taken. The map also records from where each item box can be hit. Bots use this map to find routes.
 - **Behaviors:**
   - Chase the nearest or weakest opponent and try to get above them.
   - Get away when an opponent is above them.
   - Go for item boxes and loose power-ups.
   - Use stored power-ups when an opponent is in range.
-  - Avoid hazards.
+  - Avoid hazards: spikes, and saws where they will be by the time the bot gets there.
 - **Difficulty** changes reaction time and accuracy:
 
 | Difficulty | Reaction delay | Behavior |
@@ -213,9 +217,17 @@ Only gameplay ideas are taken from Mario War. The name, characters, graphics, so
     "....................",
     "... 15 rows of 20 characters ..."
   ],
-  "saws": [{ "path": [[9, 12], [4, 12], [15, 12]], "speed": 1.0 }]
+  "saws": [{ "path": [[9, 12], [4, 12], [15, 12]], "speed": 1.5 }]
 }
 ```
+
+**Saws**
+
+- `path` lists tile positions as `[column, row]`. The saw's center moves through the centers of these tiles.
+- The first point must be a `*` in the map, and every `*` needs a saw that starts there. The game refuses to load a level where they don't match.
+- The route is a loop: after the last point the saw goes straight back to the first. So `[[9, 12], [4, 12], [15, 12]]` moves back and forth between columns 4 and 15.
+- `speed` is in pixels per update (60 updates per second). 1.0 is about 2 tiles per second.
+- Saws stand still during the countdown, like the players.
 
 **Map characters**
 
@@ -228,7 +240,7 @@ Only gameplay ideas are taken from Mario War. The name, characters, graphics, so
 | `S` | Spawn point (it marks the empty tile above a surface) |
 | `^` | Spikes (deadly) |
 | `T` | Trampoline |
-| `F` | Falling platform (drops 0.5 s after being stood on, returns after 4 s) |
+| `F` | Falling platform (drops 0.5 s after being stood on, returns 4 s after dropping) |
 | `*` | Saw start position. The saw's route is listed in `saws`. |
 
 - **Terrain style** chooses which block of `Terrain/Terrain (16x16).png` draws the ground. Each style is a 3 × 3 set of 16-pixel pieces (corners, edges, middle). Every 32-pixel ground tile is drawn as 2 × 2 of these pieces, picked automatically from the neighboring tiles, so maps don't need to specify edges or corners.
@@ -253,6 +265,14 @@ Only gameplay ideas are taken from Mario War. The name, characters, graphics, so
   - Item box (`?`): the 28 × 24 sprite, centered in the tile.
   - Falling platform (`F`): one 32 × 10 sprite per tile, at the top of the tile.
   - Saw (`*`): the 38 × 38 sprite centered on its path, with `Traps/Saw/Chain.png` dots drawn along the path so players can see where it goes.
+**How the traps work**
+
+- **Spikes:** only the points are deadly: the bottom 8 pixels of the tile. A player can walk right up to the edge of a spike tile.
+- **Saws:** deadly within 16 pixels of the saw's center.
+- **Spikes and saws** kill with no killer (3.2). Invincibility and the spawn protection make players immune. A shield takes the hit: the player bounces away from a saw, or straight up out of spikes.
+- **Trampoline:** the pad is 21 pixels below the top of the tile, where the sprite's pad is drawn. Landing on it launches the player about 7 tiles high, and a used-up double jump comes back. Power-ups and projectiles just rest on it.
+- **Falling platforms** work like one-way platforms. Each `F` tile drops on its own when a player stands on it, so a player walking across a row of them makes them drop one after another.
+
 - `wrapX` lets players leave one side of the screen and come back on the other. `wrapY` does the same for top and bottom. When `wrapY` is off, falling out of the bottom kills.
 
 ### 7.2 Starter levels
@@ -344,7 +364,7 @@ S..................S
 ```
 
 **Level 5: Sawmill.** One saw moves up and down through the middle, and another runs along the ground. The middle platforms fall when you stand on them.
-Settings: `wrapX: true`, `wrapY: false`. Background: `Yellow.png`. Terrain: `grass`. Platforms: `chain`. Music: Retro Game Music Pack *Level 3*. Saws: one moving vertically on column 9 between rows 1 and 9, one moving horizontally on row 12 between columns 4 and 15.
+Settings: `wrapX: true`, `wrapY: false`. Background: `Yellow.png`. Terrain: `grass`. Platforms: `chain`. Music: Retro Game Music Pack *Level 3*. Saws: one moving vertically on column 9 between rows 1 and 9 (speed 1.0), one moving horizontally on row 12 between columns 4 and 15 (speed 1.5).
 
 ```
 ....................
@@ -373,7 +393,7 @@ S.....?..*...?.....S
 The system works like Unreal Tournament's:
 
 - **Multi-kill:** kills made within **4 seconds** of the previous kill.
-- **Spree:** kills made in a row **without dying**. The count resets on death.
+- **Spree:** kills made in a row **without dying**. The count resets on death. The end of a spree is not announced.
 
 | Event ID | Trigger | On-screen text |
 |---|---|---|
@@ -387,30 +407,29 @@ The system works like Unreal Tournament's:
 | `dominating` | Spree 7 | DOMINATING |
 | `unstoppable` | Spree 9 | UNSTOPPABLE |
 | `godlike` | Spree 11 or more | GODLIKE |
-| `spree_ended` | A player on a spree of 3+ dies | SPREE ENDED BY (killer), or SPREE ENDED when a hazard or a fall did it |
 | `countdown_3`, `countdown_2`, `countdown_1` | Round start | 3, 2, 1 |
 | `go` | Round start | GO! |
 | `round_win` | Round won | (player) WINS THE ROUND |
 | `match_win` | Match won | (player) WINS! |
 
 - All thresholds are configurable in `assets/announcer/streaks.json`.
-- **Only one announcer sound plays at a time.** If one kill triggers several events, the highest-priority one plays: multi-kill first, then spree, then first blood. At most one more sound can be queued behind it.
+- **Only one announcer sound plays at a time.** If one kill triggers several events, the highest-priority one plays: multi-kill first, then spree, then first blood. At most one more sound can be queued behind it. The countdown never waits: each number cuts off whatever is playing.
 - **On-screen text is always shown**, even when the sound file is missing or the announcer is off.
 
-### 8.2 Sound placeholders
+### 8.2 Announcer sounds
 
-Every event above has a sound slot. Your own recordings go in later.
+Every event above has a sound. The files sit in one folder, like the sound effects and the music:
 
 ```
 assets/announcer/
   streaks.json          thresholds
-  default/
-    pack.json           maps each event ID to a file name
-    first_blood.wav     placeholder
-    double_kill.wav     placeholder
-    ...
+  announcer.json        maps each event ID to a file name
+  first_blood.wav
+  double_kill.wav
+  ...
 ```
 
+- **All files have been replaced since M0** with the game's own recordings. The table below records the original placeholders.
 - **Placeholders** are short chiptune stingers copied from the sound-effect pack and renamed to the event ID. They get more exciting as the streak grows, so you can tell the events apart before the real voice lines exist. Paths are inside the pack's main folder, *The Essential Retro Video Game Sound Effects Collection [512 sounds] By Juhani Junkala*.
 
 | Event ID | Placeholder file | Length |
@@ -425,15 +444,13 @@ assets/announcer/
 | `dominating` | `General Sounds/Positive Sounds/sfx_sounds_powerup14.wav` | 0.51 s |
 | `unstoppable` | `General Sounds/Positive Sounds/sfx_sounds_powerup12.wav` | 0.61 s |
 | `godlike` | `General Sounds/Positive Sounds/sfx_sounds_powerup1.wav` | 0.84 s |
-| `spree_ended` | `General Sounds/Negative Sounds/sfx_sounds_negative2.wav` | 0.76 s |
 | `countdown_3`, `countdown_2`, `countdown_1` | `General Sounds/Simple Bleeps/sfx_sounds_Blip5.wav` | 0.11 s |
 | `go` | `General Sounds/Menu Sounds/sfx_menu_select2.wav` | 0.31 s |
 | `round_win` | `General Sounds/Fanfares/sfx_sounds_fanfare3.wav` | 0.29 s |
 | `match_win` | `General Sounds/Fanfares/sfx_sounds_fanfare1.wav` | 0.52 s |
-- **Replacing a sound:** put a file with the same name in the pack folder, or point `pack.json` at a different file name.
+- **Replacing a sound:** put a file with the same name in `assets/announcer/`, or point `announcer.json` at a different file name.
 - **Formats:** `.ogg`, `.mp3` or `.wav`. Sound only plays on the TV, and all three formats work in Chromium-based browsers like the Fire TV's Silk.
 - **Missing or broken files** are skipped silently, and only the text is shown.
-- **More packs:** add another folder next to `default/` (for example `assets/announcer/myvoice/`). The host picks the pack with the *Announcer pack* setting (3.7).
 - **Without rebuilding the image:** mount a folder over `/app/assets/announcer`. See section 13.
 
 ---
@@ -489,7 +506,7 @@ The files go in `assets/music/` under short names and are assigned in `assets/mu
 | Level 3: Sky Islands | Chiptune Adventures — *2. Stage 2* | `level3.ogg` | 0:56 |
 | Level 4: Spike Pit | Retro Game Music Pack — *Level 2* | `level4.ogg` | 1:13 |
 | Level 5: Sawmill | Retro Game Music Pack — *Level 3* | `level5.ogg` | 1:22 |
-| Deciding round (a player is one round win away from winning the match) | Chiptune Adventures — *3. Boss Fight* | `deciding.ogg` | 1:12 |
+| Deciding round (a player is one round win away from winning the match; only when *Rounds to win* is 2 or more, otherwise every round would be one) | Chiptune Adventures — *3. Boss Fight* | `deciding.ogg` | 1:12 |
 | Match results | Retro Game Music Pack — *Ending* | `ending.ogg` | 0:45 |
 
 - All tracks loop. After a round ends, the music fades out under the round-over whistle and the round-win fanfare. The next round's track starts at its countdown.
@@ -553,6 +570,8 @@ The TV page also accepts keyboard input so the game can be tested without phones
 |---|---|
 | P1 | Arrow keys, Z = jump, X = action |
 | P2 | A/D/S, J = jump, K = action |
+
+The TV keyboard also stands in for the host's phone: Enter starts a match in the lobby, Escape pauses and resumes, and Q ends the match while it's paused.
 
 ---
 
@@ -639,11 +658,11 @@ The TV page also accepts keyboard input so the game can be tested without phones
 | Screen | Shows |
 |---|---|
 | Start | "PRESS OK TO START" (needed to unlock sound and switch to fullscreen) |
-| Lobby | Big QR code, the join URL (in the normal web font) and the room code, 4 player slots with characters (or "CPU"), and the host's current settings |
+| Lobby | Big QR code, the join URL (in the normal web font) and the room code, 4 player slots with characters (or "CPU"), and all of the host's current settings in two columns under the slots |
 | Countdown | Arena with players frozen, then 3-2-1-GO |
-| Game | Arena and HUD, plus announcer text in the middle of the arena |
-| Round results | Winner and a table of kills, deaths and best streak |
-| Match results | Overall winner, then back to the lobby |
+| Game | Arena and HUD (lives, kills, round wins, power-ups), plus announcer text in the middle of the arena |
+| Round results | Winner, "FIRST TO 2 WINS", and a table of round wins, kills, deaths and best streak |
+| Match results | Overall winner with their character running, a table of round wins, kills and deaths over the whole match, and confetti. After 10 seconds, back to the lobby. |
 | Paused | Arena dimmed with "PAUSED" and "HOST: RESUME OR END MATCH" |
 | Connection lost | "Reconnecting…", retrying automatically |
 
@@ -653,12 +672,13 @@ The TV page also accepts keyboard input so the game can be tested without phones
 |---|---|
 | Join | Room code field (filled in automatically from the QR code) and a name field (up to 8 letters or digits, because the TV's pixel font has no other characters) |
 | Lobby (player) | Your character, and "Waiting for host…" |
-| Lobby (host) | The settings from 3.7, plus Start and Kick buttons. Start is disabled while fewer than 2 players are possible. |
+| Lobby (host) | The settings from 3.7, plus Start and Kick buttons. Start is disabled while fewer than 2 players are possible. The settings fill the screen in two columns, so the controller buttons are hidden until the match starts. |
 | Controller | The layout from 10.1. The host's controller also has a small Pause button in the top bar. |
+| Waiting | Joined during a match: "You play from the next round" |
 | Paused (host) | Resume and End match buttons |
 | Paused (player) | "Paused by host" |
 | Spectating | Shown when out of lives: "You're out — watch the TV" |
-| Results | Your stats for the round |
+| Results | Your stats for the round. At the end of the match: who won the match, and your round wins, kills and deaths. |
 
 ### 11.5 Where the downloaded files go
 
@@ -666,7 +686,7 @@ The TV page also accepts keyboard input so the game can be tested without phones
 |---|---|---|
 | *Pixel Adventure 1* zip | `assets/sprites/pixel-adventure/` | Copy the contents of the zip's `Free/` folder, keeping all folder and file names as they are (about 190 KB). `assets/sprites/manifest.json` points the game at the files listed in 11.1. |
 | *512 Sound Effects* zip | `assets/sfx/` | Copy only the 23 files from 9.1, without their folders, keeping their file names. The rest of the pack (about 28 MB) is not included. |
-| *512 Sound Effects* zip | `assets/announcer/default/` | Copy the files from 8.2 and rename each one to its event ID, for example `sfx_coin_cluster8.wav` → `monster_kill.wav`. |
+| *512 Sound Effects* zip | `assets/announcer/` | Copy the files from 8.2 and rename each one to its event ID, for example `sfx_coin_cluster8.wav` → `monster_kill.wav`. |
 | *Chiptune Adventures* (OGG) zip | `assets/music/` | Copy the four OGG files and rename them as in 9.2: *Stage 1* → `level1.ogg`, *Stage 2* → `level3.ogg`, *Boss Fight* → `deciding.ogg`, *Stage Select* → `lobby.ogg`. |
 | *5 Chiptunes (Action)* zip | `assets/music/` | Convert the five WAV files to OGG and name them as in 9.2: *Title Screen* → `title.ogg`, *Level 1* → `level2.ogg`, *Level 2* → `level4.ogg`, *Level 3* → `level5.ogg`, *Ending* → `ending.ogg`. Together they shrink from about 50 MB to about 6 MB. |
 
@@ -723,17 +743,20 @@ All messages are small JSON objects.
 
 | Direction | Type | Content |
 |---|---|---|
-| TV → server | `create` | (none) |
-| Server → TV | `created` | `code` |
+| TV → server | `create` | `code` and `token` when the TV reconnects to its room (after a reload) |
+| Server → TV | `created` | `code`, `token` (to take the room back after a reload), `publicUrl` (`PUBLIC_URL`, or empty) |
 | Phone → server | `join` | `code`, `name`, `token` (when reconnecting) |
-| Server → phone | `joined` | `slot`, `token`, `isHost` |
-| Server → TV | `player` | `slot`, `name`, `connected` |
+| Server → phone | `joined` | `slot`, `token`, `isHost`, `name` (as cleaned up by the server) |
+| Server → TV | `player` | `slot`, `name` (null when the slot is free), `connected`, `host` |
+| Server → TV or phone | `error` | `code`: `no_room`, `room_full`, `room_closed`, `replaced` (opened again somewhere else) or `bad_request` |
 | Phone → TV | `in` | `b`: button bitmask (left = 1, right = 2, down = 4, jump = 8, action = 16), `s`: sequence number. The server adds `slot`. |
-| TV → phone | `st` | `to`, `lives`, `item`, `phase` (lobby / countdown / play / paused / out / results), `isHost` |
+| TV → phone | `st` | `to`, `lives`, `item` (name and uses left), `phase` (lobby / countdown / play / paused / out / results), `isHost`, and when they apply: `dead` (waiting to respawn), `stats` (the round's result), `match` (the match's result), `waiting` (joined during a match), `settings` and `canStart` (in the lobby), `options` (to the host in the lobby: the level names) |
 | TV → phone | `buzz` | `to`, vibration pattern |
-| Host phone → TV | `settings` | the settings from 3.7 |
+| Host phone → TV | `settings` | only the settings that change, as text (for example `"lives": "7"`) |
 | Host phone → TV | `start`, `kick`, `pause`, `resume`, `end` | (`slot` for kick) |
-| Both directions | `ping`, `pong` | timestamp, used to show lag |
+| Phone → TV, TV → phone | `ping`, `pong` | timestamp, used to show lag |
+
+- **Host only:** the server drops `settings`, `start`, `kick`, `pause`, `resume` and `end` from anyone but the host.
 
 - **Input is sent whenever a button changes,** plus a repeat every 250 ms so a lost message can't leave a button stuck.
 - **Lag:** typical button-to-TV delay is under 30 ms when the server is on the same network, or 30–100 ms when it's hosted online in a nearby region.
@@ -792,7 +815,7 @@ The TV builds the QR link from the address it was opened with. `PUBLIC_URL` over
   - Stage 1 compiles the TypeScript.
   - Stage 2 is `node:22-alpine` with only the compiled files and assets.
 - Runs as a **non-root** user.
-- **Size:** about 60 MB.
+- **Size:** about 80 MB to download, about 270 MB unpacked (most of it is Node itself).
 - **Resource use:** under 100 MB of RAM and close to no CPU, so even a small 512 MB instance is enough.
 - **Same image everywhere:**
   - It listens on `PORT`.
@@ -817,7 +840,7 @@ The TV builds the QR link from the address it was opened with. `PUBLIC_URL` over
 
 | Container path | Purpose |
 |---|---|
-| `/app/assets/announcer` | Your announcer packs, so they can be added or changed without rebuilding the image |
+| `/app/assets/announcer` | Your announcer sounds, so they can be changed without rebuilding the image |
 | `/app/assets/levels` | Extra or edited levels |
 
 If nothing is mounted, the files built into the image are used.
@@ -852,6 +875,7 @@ HTTPS is optional. If the host or a proxy in front of it provides HTTPS, the gam
 ├── server/                 Node server: static files, rooms, WebSocket
 ├── shared/                 game logic with no browser code: physics, rules, bots, streaks, level loading
 ├── client/
+│   ├── common/             code shared by both pages: the WebSocket connection, slot colors and characters
 │   ├── tv/                 TV page: canvas drawing, audio, HUD, lobby screens
 │   ├── phone/              phone controller page
 │   └── vendor/             qrcode.js + its MIT license
@@ -859,7 +883,7 @@ HTTPS is optional. If the host or a proxy in front of it provides HTTPS, the gam
 │   ├── sprites/            pixel-adventure/ (from the zip) + manifest.json + original extra sprites
 │   ├── levels/             level1.json … level5.json
 │   ├── sfx/                23 selected sound effects + sfx.json
-│   ├── announcer/          streaks.json + default/ (placeholder sounds named by event)
+│   ├── announcer/          streaks.json + announcer.json + 16 sounds named by event
 │   └── music/              9 OGG tracks + music.json
 └── tests/                  unit tests and browser tests
 ```
@@ -873,7 +897,9 @@ HTTPS is optional. If the host or a proxy in front of it provides HTTPS, the gam
   - lives, round end and draws,
   - power-up effects,
   - multi-kill and spree counting, and announcer priority,
-  - level loading and checks: 20 × 15, at least 4 spawn points, every spot reachable from every spawn point, and every item box hittable from below.
+  - hazards: spikes, saws, trampolines and falling platforms, and bots avoiding them,
+  - host settings: only valid choices are taken,
+  - level loading and checks: 20 × 15, at least 4 spawn points, every spot reachable from every spawn point, and every item box hittable from below. Routes are checked with the real physics, using the bots' navigation map.
 - **Browser test** (development only, not in the image):
   - Headless Chrome, driven by Playwright (a development dependency only), opens the TV page plus four simulated phones.
   - It plays a full round with bots and checks that a winner is declared and no errors appear.

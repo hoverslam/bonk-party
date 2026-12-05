@@ -38,6 +38,8 @@ const TEXT: Record<string, string> = {
 };
 
 export class Announcer {
+  /** Announcer setting off (3.7): the text still shows (8.1), without the voice. */
+  muted = false;
   private current: Current | null = null;
   private queued: Announcement | null = null;
 
@@ -92,7 +94,7 @@ export class Announcer {
   }
 
   private start(a: Announcement, now = performance.now() / 1000): void {
-    const length = this.audio.announce(a.event) ?? 0;
+    const length = this.audio.announce(a.event, !this.muted) ?? 0;
     const countdown = a.event.startsWith('countdown_');
     const big = countdown || a.event === 'go';
     let text = TEXT[a.event] ?? '';

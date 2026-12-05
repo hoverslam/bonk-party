@@ -1,12 +1,13 @@
-// Draws the arena: level background, terrain, platforms, item boxes, power-ups, projectiles,
+// Draws the arena: level background, terrain, platforms, traps, item boxes, power-ups, projectiles,
 // players and effects (DESIGN.md 3.6, 5, 7.1, 11.1, 11.2).
 
 import { RULES, playersOf, type Player, type World } from '../../shared/game.js';
+import { HAZARDS, sawAt } from '../../shared/hazards.js';
 import { ITEMS, itemSize, type PowerUp } from '../../shared/items.js';
 import { ARENA_H, ARENA_W, COLS, ROWS, TILE, Tile, tileAt, type Level } from '../../shared/level.js';
 import { PHYSICS, UPDATES_PER_SECOND, type Pose } from '../../shared/physics.js';
 import { SLOT_COLORS } from '../common/slots.js';
-import { loadImage, spriteUrl, type Manifest, type Sheet } from './assets.js';
+import { loadImage, loadSheet, spriteUrl, type Manifest, type Sheet } from './assets.js';
 import { ITEM_BLINK_FROM, RING_LIFETIME, type Effects } from './effects.js';
 import type { PixelFont } from './font.js';
 import { drawBackground } from './screens.js';
@@ -28,30 +29,57 @@ export interface Sprites {
   /** The look of each power-up: a fruit, or the spiked ball (5.2). */
   powerUps: Record<PowerUp, Sheet>;
   collected: Sheet;
+  /** Traps (7.1). */
+  saw: Sheet;
+  trampolineIdle: Sheet;
+  trampolineJump: Sheet;
+  fallingOn: Sheet;
+  fallingOff: Sheet;
 }
 
 export interface ArenaGfx {
   level: Level;
   background: HTMLImageElement;
-  /** Terrain and platforms, drawn once when the level loads. */
+  /** Terrain, platforms, spikes and the saws' chains: everything that doesn't move, drawn once when the level loads. */
   tiles: HTMLCanvasElement;
 }
 
 export async function loadArena(manifest: Manifest, level: Level): Promise<ArenaGfx> {
   const bgFile = manifest.backgrounds[level.data.background] ?? manifest.backgrounds.Blue!;
-  const [background, terrain] = await Promise.all([loadImage(spriteUrl(manifest, bgFile)), loadImage(spriteUrl(manifest, manifest.terrain.file))]);
-  return { level, background, tiles: renderTiles(manifest, level, terrain) };
+  const [background, terrain, spikes, chain] = await Promise.all([
+    loadImage(spriteUrl(manifest, bgFile)),
+    loadImage(spriteUrl(manifest, manifest.terrain.file)),
+    loadSheet(manifest, manifest.sprites.spikes!),
+    loadSheet(manifest, manifest.sprites.sawChain!),
+  ]);
+  return { level, background, tiles: renderTiles(manifest, level, terrain, spikes, chain) };
 }
 
 /**
  * Ground tiles are drawn as 2 x 2 pieces of 16 px from the style's 3 x 3 block, picked from the
  * neighbours: an edge where the neighbour is not ground. One-way platforms are a 16 x 5 strip with ends.
  */
-function renderTiles(manifest: Manifest, level: Level, terrain: HTMLImageElement): HTMLCanvasElement {
+function renderTiles(manifest: Manifest, level: Level, terrain: HTMLImageElement, spikes: Sheet, chain: Sheet): HTMLCanvasElement {
   const canvas = document.createElement('canvas');
   canvas.width = ARENA_W;
   canvas.height = ARENA_H;
   const ctx = canvas.getContext('2d')!;
+
+  // The saws' routes as chain dots, behind everything (7.1).
+  for (const saw of level.saws) {
+    const pts = saw.points;
+    for (let i = 0; i < pts.length; i++) {
+      const a = pts[i]!;
+      const b = pts[(i + 1) % pts.length]!;
+      const steps = Math.floor(Math.hypot(b.x - a.x, b.y - a.y) / 16);
+      for (let k = 0; k <= steps; k++) {
+        const x = a.x + ((b.x - a.x) * k) / Math.max(1, steps);
+        const y = a.y + ((b.y - a.y) * k) / Math.max(1, steps);
+        chain.draw(ctx, 0, Math.round(x - chain.w / 2), Math.round(y - chain.h / 2));
+      }
+    }
+  }
+
   const cell = manifest.terrain.cell;
   const style = manifest.terrain.styles[level.data.terrain] ?? manifest.terrain.styles.grass!;
   const strip = manifest.terrain.platformStyles[level.data.platforms] ?? manifest.terrain.platformStyles.wood!;
@@ -77,6 +105,10 @@ function renderTiles(manifest: Manifest, level: Level, terrain: HTMLImageElement
         const right = platform(c + 1, r) ? 1 : 2;
         ctx.drawImage(terrain, (strip.col + left) * cell, strip.row * cell, cell, h, x, y, cell, h);
         ctx.drawImage(terrain, (strip.col + right) * cell, strip.row * cell, cell, h, x + cell, y, cell, h);
+      } else if (tile === Tile.Spikes) {
+        // Two spike sprites side by side on the tile's floor.
+        spikes.draw(ctx, 0, x, y + TILE - spikes.h);
+        spikes.draw(ctx, 0, x + 16, y + TILE - spikes.h);
       }
     }
   }
@@ -111,6 +143,28 @@ export function drawArena(ctx: CanvasRenderingContext2D, gfx: ArenaGfx, sprites:
   const level = world.level;
   const frameOf = (ticks: number) => Math.floor(ticks / TICKS_PER_FRAME);
 
+  // Trampolines spring when used; falling platforms shake, drop and blink back in.
+  for (let r = 0; r < ROWS; r++) {
+    for (let c = 0; c < COLS; c++) {
+      if (tileAt(gfx.level, c, r) !== Tile.Trampoline) continue;
+      const age = fx.trampolines.get(`${c},${r}`);
+      const sheet = age === undefined ? sprites.trampolineIdle : sprites.trampolineJump;
+      sheet.draw(ctx, age === undefined ? 0 : frameOf(age), c * TILE + (TILE - sheet.w) / 2, (r + 1) * TILE - sheet.h);
+    }
+  }
+  for (const f of world.platforms) {
+    const x = f.col * TILE;
+    const y = f.row * TILE;
+    if (f.state === 'idle') sprites.fallingOn.draw(ctx, time * 20, x, y);
+    else if (f.state === 'shaking') sprites.fallingOn.draw(ctx, time * 20, x + (Math.floor(f.ticks / 2) % 2 ? 1 : -1), y);
+    else if (f.ticks < 60) sprites.fallingOff.draw(ctx, 0, x, Math.round(y + (PHYSICS.gravity / 2) * f.ticks * f.ticks));
+    else if (f.ticks >= HAZARDS.fallReturn - 30 && Math.floor(f.ticks / 4) % 2 === 0) {
+      ctx.globalAlpha = 0.5;
+      sprites.fallingOn.draw(ctx, 0, x, y);
+      ctx.globalAlpha = 1;
+    }
+  }
+
   for (const box of world.boxes) {
     if (box.state === 'broken') continue;
     const sheet = box.state === 'hit' ? sprites.boxHit : sprites.boxIdle;
@@ -124,6 +178,13 @@ export function drawArena(ctx: CanvasRenderingContext2D, gfx: ArenaGfx, sprites:
     const sheet = sprites.powerUps[item.kind];
     const half = ITEMS.itemSize / 2;
     wrapped(level, Math.round(item.x + half - sheet.w / 2), Math.round(item.y + half - sheet.h / 2), sheet.w, (x, y) => sheet.draw(ctx, time * 20, x, y));
+  }
+
+  // Saws, between their last two positions like the players.
+  for (const saw of level.saws) {
+    const at = sawAt(saw, Math.max(0, world.sawTicks - 1 + alpha));
+    const sheet = sprites.saw;
+    wrapped(level, Math.round(at.x - sheet.w / 2), Math.round(at.y - sheet.h / 2), sheet.w, (x, y) => sheet.draw(ctx, time * 20, x, y));
   }
 
   // Ghosts behind everyone else.

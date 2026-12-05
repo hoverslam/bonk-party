@@ -31,6 +31,8 @@ export interface LobbyView {
   qr: HTMLCanvasElement | null;
   slots: SlotView[];
   settings: Settings;
+  /** Level names, level 1 first. */
+  levelNames: string[];
 }
 
 /** Tiled background, scrolling slowly diagonally. */
@@ -54,7 +56,8 @@ export function drawStart(ctx: CanvasRenderingContext2D, gfx: Gfx, time: number)
 
 // Layout of the lobby screen.
 const QR_BOX = { x: 60, y: 100, size: 256 };
-const CARD = { w: 262, h: 178, x: [360, 638], y: [100, 294] };
+const CARD = { w: 262, h: 150, x: [360, 638], y: [92, 250] };
+const SETTINGS_BOX = { y: 410, rowH: 18 };
 
 export function drawLobby(ctx: CanvasRenderingContext2D, gfx: Gfx, view: LobbyView, time: number): void {
   const { font } = gfx;
@@ -77,9 +80,28 @@ export function drawLobby(ctx: CanvasRenderingContext2D, gfx: Gfx, view: LobbyVi
 
   view.slots.forEach((slot, i) => drawSlot(ctx, gfx, slot, view.settings, i, CARD.x[i % 2]!, CARD.y[i >> 1]!, time));
 
-  // The host's current settings (11.3).
-  const cpu = view.settings.cpuPlayers === 'fill' ? 'FILL' : 'OFF';
-  font.draw(ctx, `CPU PLAYERS: ${cpu}`, CARD.x[0]!, CARD.y[1]! + CARD.h + 14, { scale: 2, shadow: true });
+  // The host's current settings (11.3), in two columns under the player cards.
+  const s = view.settings;
+  const level = s.level === 'random' ? 'RANDOM' : `${s.level} ${view.levelNames[Number(s.level) - 1] ?? ''}`;
+  const columns = [
+    [`LEVEL: ${level}`, `LIVES: ${s.lives}`, `ROUNDS TO WIN: ${s.roundsToWin}`, `CPU PLAYERS: ${s.cpuPlayers}`, `CPU DIFFICULTY: ${s.difficulty}`],
+    [`POWER-UPS: ${s.powerUps}`, `ANNOUNCER: ${s.announcer}`, `MUSIC: ${s.music}`, `SCREEN CRUNCH: ${s.crunch}`],
+  ];
+  const right = CARD.x[1]! + CARD.w;
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.5)';
+  ctx.fillRect(CARD.x[0]!, SETTINGS_BOX.y, right - CARD.x[0]!, columns[0]!.length * SETTINGS_BOX.rowH + 10);
+  columns.forEach((lines, c) => {
+    const maxChars = Math.floor((CARD.w - 12) / font.w);
+    lines.forEach((line, r) => {
+      font.draw(ctx, fit(line, maxChars), CARD.x[c]! + 8, SETTINGS_BOX.y + 8 + r * SETTINGS_BOX.rowH, { shadow: true });
+    });
+  });
+}
+
+/** Capitals and the font's characters only, cut to length. */
+function fit(text: string, max: number): string {
+  const clean = text.toUpperCase().replace(/[^A-Z0-9.,:?!()+\- ]/g, ' ');
+  return clean.length > max ? `${clean.slice(0, max - 2)}..` : clean;
 }
 
 function drawSlot(ctx: CanvasRenderingContext2D, gfx: Gfx, slot: SlotView, settings: Settings, i: number, x: number, y: number, time: number): void {
@@ -106,7 +128,7 @@ function drawSlot(ctx: CanvasRenderingContext2D, gfx: Gfx, slot: SlotView, setti
   const sheet = slot.buttons & Button.Jump ? anim.jump : left !== right ? anim.run : anim.idle;
   const frame = joined ? time * gfx.fps : 0;
   ctx.globalAlpha = joined && connected ? 1 : 0.35;
-  sheet.draw(ctx, frame, x + CARD.w / 2 - 48, y + 54, 3, slot.facingLeft);
+  sheet.draw(ctx, frame, x + CARD.w / 2 - 32, y + 54, 2, slot.facingLeft);
   ctx.globalAlpha = 1;
 
   const bottom = y + CARD.h - 22;

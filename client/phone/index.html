@@ -36,6 +36,7 @@
         <span id="item" hidden></span>
         <span id="phase"></span>
         <button id="start-button" type="button" hidden>Start</button>
+        <button id="pause-button" type="button" hidden aria-label="Pause">❚❚</button>
         <span id="lag">– ms</span>
       </header>
       <div id="buttons">
@@ -45,14 +46,17 @@
         <div class="btn face" id="btn-b" data-button="16" aria-label="Action">B<small>Action</small></div>
         <div class="btn face" id="btn-a" data-button="8" aria-label="Jump">A<small>Jump</small></div>
       </div>
-      <div id="settings" hidden>
-        <span class="setting-name">CPU players</span>
-        <span class="choice" data-setting="cpuPlayers">
-          <button type="button" data-value="fill">Fill</button>
-          <button type="button" data-value="off">Off</button>
-        </span>
-      </div>
+      <!-- Host settings (3.7), filled in by main.ts. -->
+      <div id="settings" hidden></div>
     </main>
+
+    <div id="paused" hidden>
+      <p id="paused-text">Paused by host</p>
+      <div id="paused-buttons" hidden>
+        <button id="resume-button" type="button">Resume</button>
+        <button id="end-button" type="button">End match</button>
+      </div>
+    </div>
 
     <div id="message" hidden>
       <p id="message-text"></p>

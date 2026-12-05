@@ -1,10 +1,12 @@
-// HUD side panels (DESIGN.md 11.2) and the round results (3.1, 11.3).
+// HUD side panels (DESIGN.md 11.2), the round and match results (3.1, 11.3) and the pause screen.
 // Panels: P1 top left, P2 top right, P3 bottom left, P4 bottom right. Content keeps the 5% overscan margin.
 
 import type { World } from '../../shared/game.js';
 import type { PowerUp } from '../../shared/items.js';
 import { SLOT_COLORS } from '../common/slots.js';
 import { ARENA_X, ARENA_Y, type Sprites } from './arena.js';
+import type { Flake } from './effects.js';
+import type { Sheet } from './assets.js';
 
 const PANEL = {
   x: [48, 804], // left edges of the content (overscan: 48 px)
@@ -16,7 +18,8 @@ const PANEL = {
 /** Lives are small copies of the character: the body part of its first idle frame. */
 const ICON = { sx: 4, sy: 4, w: 24, h: 28, pitchX: 27, pitchY: 30, perRow: 4 };
 
-export function drawHud(ctx: CanvasRenderingContext2D, sprites: Sprites, world: World, names: string[]): void {
+/** wins: round wins per slot in this match. */
+export function drawHud(ctx: CanvasRenderingContext2D, sprites: Sprites, world: World, names: string[], wins: number[]): void {
   const { font } = sprites;
   for (let slot = 0; slot < 4; slot++) {
     const x = PANEL.x[slot % 2]!;
@@ -43,46 +46,105 @@ export function drawHud(ctx: CanvasRenderingContext2D, sprites: Sprites, world: 
 
     if (out) font.draw(ctx, 'OUT', x + PANEL.w / 2, y + 40, { scale: 3, align: 'center', shadow: true });
     font.draw(ctx, `KILLS ${p.kills}`, x, y + 122, { shadow: true });
+    font.draw(ctx, `WINS ${wins[slot] ?? 0}`, x, y + 136, { shadow: true });
 
     // The stored power-up with its uses left, then the passive ones that are running (5.2).
     if (p.item) {
-      sprites.powerUps[p.item].draw(ctx, 0, x - 4, y + 134);
-      if (p.uses > 1) font.draw(ctx, `X${p.uses}`, x + 28, y + 145, { shadow: true });
+      sprites.powerUps[p.item].draw(ctx, 0, x - 4, y + 148);
+      if (p.uses > 1) font.draw(ctx, `X${p.uses}`, x + 28, y + 159, { shadow: true });
     }
     const passive: PowerUp[] = [];
     if (p.star > 0) passive.push('star');
     if (p.shield > 0) passive.push('shield');
     if (p.state === 'alive' && p.body.airJumps > 0) passive.push('doubleJump');
-    passive.forEach((kind, i) => sprites.powerUps[kind].draw(ctx, 0, x - 4 + i * 30, y + 168));
+    passive.forEach((kind, i) => sprites.powerUps[kind].draw(ctx, 0, x - 4 + i * 30, y + 184));
   }
 }
 
-/** Results over the dimmed arena: winner, then kills, deaths and best streak per player. */
-export function drawResults(ctx: CanvasRenderingContext2D, sprites: Sprites, world: World, names: string[]): void {
-  const { font } = sprites;
-  const cx = ARENA_X + 320;
-  ctx.fillStyle = 'rgba(0, 0, 0, 0.65)';
+/** Bots are all called CPU: their slot tells them apart. */
+function nameOf(names: string[], slot: number): string {
+  return names[slot] === 'CPU' ? `P${slot + 1} CPU` : (names[slot] ?? '');
+}
+
+function dim(ctx: CanvasRenderingContext2D, alpha: number): void {
+  ctx.fillStyle = `rgba(0, 0, 0, ${alpha})`;
   ctx.fillRect(ARENA_X, ARENA_Y, 640, 480);
+}
 
-  const winner = world.round.winner;
-  // Bots are all called CPU: the winner's slot tells them apart.
-  const name = winner === null ? '' : names[winner] === 'CPU' ? `P${winner + 1} CPU` : names[winner];
-  const title = winner === null ? 'DRAW!' : `${name} WINS THE ROUND`;
-  font.draw(ctx, title, cx, ARENA_Y + 90, { scale: 3, align: 'center', shadow: true });
-
-  const cols = { name: ARENA_X + 70, kills: ARENA_X + 340, deaths: ARENA_X + 440, streak: ARENA_X + 560 };
-  let y = ARENA_Y + 180;
-  font.draw(ctx, 'KILLS', cols.kills, y, { scale: 2, align: 'center' });
-  font.draw(ctx, 'DEATHS', cols.deaths, y, { scale: 2, align: 'center' });
-  font.draw(ctx, 'STREAK', cols.streak, y, { scale: 2, align: 'center' });
+/** A results table: a character and name per row, then one column per value. */
+function drawTable(ctx: CanvasRenderingContext2D, sprites: Sprites, names: string[], top: number, columns: { title: string; values: (number | null)[] }[]): void {
+  const { font } = sprites;
+  const nameX = ARENA_X + 70;
+  // Columns 110 px apart from the right (the longest titles are 6 letters: 96 px at scale 2).
+  const colX = (i: number) => ARENA_X + 570 - (columns.length - 1 - i) * 110;
+  let y = top;
+  columns.forEach((c, i) => font.draw(ctx, c.title, colX(i), y, { scale: 2, align: 'center' }));
   y += 36;
-  for (const p of world.players) {
-    if (!p) continue;
-    sprites.characters[p.slot]!.idle.draw(ctx, 0, cols.name - 38, y - 10);
-    font.draw(ctx, names[p.slot] ?? '', cols.name, y, { scale: 2, shadow: true });
-    font.draw(ctx, String(p.kills), cols.kills, y, { scale: 2, align: 'center', shadow: true });
-    font.draw(ctx, String(p.deaths), cols.deaths, y, { scale: 2, align: 'center', shadow: true });
-    font.draw(ctx, String(p.bestStreak), cols.streak, y, { scale: 2, align: 'center', shadow: true });
+  for (let slot = 0; slot < 4; slot++) {
+    if (columns[0]!.values[slot] === null) continue;
+    sprites.characters[slot]!.idle.draw(ctx, 0, nameX - 38, y - 10);
+    font.draw(ctx, names[slot] ?? '', nameX, y, { scale: 2, shadow: true });
+    columns.forEach((c, i) => font.draw(ctx, String(c.values[slot]), colX(i), y, { scale: 2, align: 'center', shadow: true }));
     y += 44;
   }
+}
+
+/** Round results over the dimmed arena: winner, then round wins, kills, deaths and best streak per player. */
+export function drawResults(ctx: CanvasRenderingContext2D, sprites: Sprites, world: World, names: string[], wins: number[], roundsToWin: number): void {
+  const { font } = sprites;
+  const cx = ARENA_X + 320;
+  dim(ctx, 0.65);
+  const winner = world.round.winner;
+  const title = winner === null ? 'DRAW!' : `${nameOf(names, winner)} WINS THE ROUND`;
+  font.draw(ctx, title, cx, ARENA_Y + 80, { scale: 3, align: 'center', shadow: true });
+  font.draw(ctx, `FIRST TO ${roundsToWin} ${roundsToWin === 1 ? 'WIN' : 'WINS'}`, cx, ARENA_Y + 120, { scale: 2, align: 'center', shadow: true });
+  const of = (value: (p: NonNullable<World['players'][number]>) => number) => world.players.map((p) => (p ? value(p) : null));
+  drawTable(ctx, sprites, names, ARENA_Y + 180, [
+    { title: 'WINS', values: of((p) => wins[p.slot] ?? 0) },
+    { title: 'KILLS', values: of((p) => p.kills) },
+    { title: 'DEATHS', values: of((p) => p.deaths) },
+    { title: 'STREAK', values: of((p) => p.bestStreak) },
+  ]);
+}
+
+export interface MatchView {
+  /** null: nobody won (ended early on a tie). */
+  winner: number | null;
+  /** Per slot, null for slots that never played in the match. */
+  wins: (number | null)[];
+  kills: number[];
+  deaths: number[];
+}
+
+/** Match results (3.1): the overall winner and the totals, with confetti over everything. */
+export function drawMatchResults(ctx: CanvasRenderingContext2D, sprites: Sprites, confetti: Sheet, flakes: Flake[], names: string[], view: MatchView, time: number): void {
+  const { font } = sprites;
+  const cx = ARENA_X + 320;
+  dim(ctx, 0.75);
+  if (view.winner !== null) {
+    const pop = 1 + Math.round(Math.max(0, Math.sin(time * 4)));
+    sprites.characters[view.winner]!.run.draw(ctx, time * 20, cx - 48, ARENA_Y + 20 - pop * 2, 3);
+    font.draw(ctx, `${nameOf(names, view.winner)} WINS!`, cx, ARENA_Y + 130, { scale: 4, align: 'center', shadow: true });
+  } else {
+    font.draw(ctx, 'MATCH OVER', cx, ARENA_Y + 110, { scale: 4, align: 'center', shadow: true });
+  }
+  drawTable(ctx, sprites, names, ARENA_Y + 200, [
+    { title: 'WINS', values: view.wins },
+    { title: 'KILLS', values: view.wins.map((w, slot) => (w === null ? null : (view.kills[slot] ?? 0))) },
+    { title: 'DEATHS', values: view.wins.map((w, slot) => (w === null ? null : (view.deaths[slot] ?? 0))) },
+  ]);
+  // Confetti: small flakes cut from the six colors of the sheet, fluttering (11.1).
+  for (const f of flakes) {
+    const h = 2 + Math.round(Math.abs(Math.sin(f.spin)) * 4);
+    ctx.drawImage(confetti.image, f.color * confetti.w + 4, 4, 4, 4, Math.round(f.x), Math.round(f.y), 4, h);
+  }
+}
+
+/** Paused (3.1, 11.3): the arena dimmed, and who can do what. */
+export function drawPaused(ctx: CanvasRenderingContext2D, sprites: Sprites): void {
+  const { font } = sprites;
+  const cx = ARENA_X + 320;
+  dim(ctx, 0.6);
+  font.draw(ctx, 'PAUSED', cx, ARENA_Y + 180, { scale: 6, align: 'center', shadow: true });
+  font.draw(ctx, 'HOST: RESUME OR END MATCH', cx, ARENA_Y + 270, { scale: 2, align: 'center', shadow: true });
 }

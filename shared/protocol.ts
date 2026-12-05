@@ -32,13 +32,65 @@ export function cleanName(value: unknown): string {
   return value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, NAME_MAX);
 }
 
-/** Host settings (3.7). More come with the match flow (M7). */
+// --- Host settings (3.7) ----------------------------------------------------------
+
 export type CpuPlayers = 'fill' | 'off';
+export type OnOff = 'on' | 'off';
+export type Difficulty = 'easy' | 'normal' | 'hard';
+/** How often item boxes come back (5.1); 'off' removes them. */
+export type PowerUpRate = 'off' | 'few' | 'normal' | 'many';
+
 export interface Settings {
+  /** 'random': a random level each round, or a level number '1'-'5'. */
+  level: string;
+  lives: number;
+  roundsToWin: number;
   /** 'fill': bots take every slot no human has at the start of a round (6). */
   cpuPlayers: CpuPlayers;
+  powerUps: PowerUpRate;
+  difficulty: Difficulty;
+  announcer: OnOff;
+  music: OnOff;
+  crunch: OnOff;
 }
-export const DEFAULT_SETTINGS: Settings = { cpuPlayers: 'fill' };
+
+export const DEFAULT_SETTINGS: Settings = {
+  level: 'random',
+  lives: 5,
+  roundsToWin: 2,
+  cpuPlayers: 'fill',
+  powerUps: 'normal',
+  difficulty: 'normal',
+  announcer: 'on',
+  music: 'on',
+  crunch: 'on',
+};
+
+/** The choices of every setting. */
+export const SETTING_CHOICES: { [K in keyof Settings]: readonly Settings[K][] } = {
+  level: ['random', '1', '2', '3', '4', '5'],
+  lives: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
+  roundsToWin: [1, 2, 3, 5],
+  cpuPlayers: ['fill', 'off'],
+  powerUps: ['off', 'few', 'normal', 'many'],
+  difficulty: ['easy', 'normal', 'hard'],
+  announcer: ['on', 'off'],
+  music: ['on', 'off'],
+  crunch: ['on', 'off'],
+};
+
+/**
+ * Applies one setting from a host's phone. Values arrive as text (from the phone's buttons);
+ * anything that isn't one of the choices is ignored. Returns true if the setting changed.
+ */
+export function applySetting(settings: Settings, key: string, value: unknown): boolean {
+  if (!Object.hasOwn(SETTING_CHOICES, key)) return false;
+  const k = key as keyof typeof SETTING_CHOICES;
+  const choice = (SETTING_CHOICES[k] as readonly (string | number)[]).find((c) => String(c) === String(value));
+  if (choice === undefined || settings[k] === choice) return false;
+  (settings as unknown as Record<string, string | number>)[k] = choice;
+  return true;
+}
 
 export type Phase = 'lobby' | 'countdown' | 'play' | 'paused' | 'out' | 'results';
 
@@ -116,11 +168,11 @@ export interface PingMsg {
   slot: number;
 }
 
-/** Host only: change settings in the lobby. Only the fields that change. */
+/** Host only: change settings in the lobby. Only the fields that change, as text (see applySetting). */
 export interface SettingsMsg {
   t: 'settings';
-  cpuPlayers?: CpuPlayers;
   slot: number;
+  [setting: string]: unknown;
 }
 
 // --- TV -> phone (`to` picks one phone, no `to` means every phone) ---------------
@@ -139,6 +191,21 @@ export interface StateMsg {
   /** In the lobby: the current settings, and whether Start can be pressed (11.4). */
   settings?: Settings;
   canStart?: boolean;
+  /** To the host in the lobby: the level names, level 1 first. */
+  options?: { levels: string[] };
+  /** Joined during a match: plays from the next round on (6). */
+  waiting?: boolean;
+  /** With phase 'results' at the end of a match (3.1). */
+  match?: MatchStats;
+}
+
+export interface MatchStats {
+  /** The winner's name, or null when nobody won (the host ended the match on a tie). */
+  winner: string | null;
+  you: boolean;
+  wins: number;
+  kills: number;
+  deaths: number;
 }
 
 export interface RoundStats {

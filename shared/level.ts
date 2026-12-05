@@ -16,7 +16,19 @@ export interface LevelData {
   wrapX: boolean;
   wrapY: boolean;
   map: string[];
+  /** Each saw's route: tile columns and rows, starting at its `*`; speed in pixels per update. */
   saws?: { path: [number, number][]; speed: number }[];
+}
+
+/**
+ * A saw's route in arena pixels (tile centers). The saw goes round it as a loop: from the last point
+ * straight back to the first, so a route like [9, 4, 15] on one row moves back and forth between 4 and 15.
+ */
+export interface SawPath {
+  points: { x: number; y: number }[];
+  speed: number;
+  /** Length of the whole loop in pixels. */
+  length: number;
 }
 
 export const Tile = {
@@ -47,6 +59,7 @@ export interface Level {
   tiles: Tile[]; // row-major, COLS x ROWS
   /** Spawn points: tile column and row of each `S`. */
   spawns: { col: number; row: number }[];
+  saws: SawPath[];
   wrapX: boolean;
   wrapY: boolean;
 }
@@ -58,6 +71,7 @@ export function parseLevel(data: LevelData): Level {
   if (data.map.length !== ROWS) throw new Error(`${where}: map has ${data.map.length} rows, needs ${ROWS}`);
   const tiles: Tile[] = [];
   const spawns: Level['spawns'] = [];
+  const sawStarts = new Set<string>();
   data.map.forEach((line, row) => {
     if (typeof line !== 'string' || line.length !== COLS) {
       throw new Error(`${where}: row ${row} has ${String(line?.length)} characters, needs ${COLS}`);
@@ -67,10 +81,41 @@ export function parseLevel(data: LevelData): Level {
       if (tile === undefined) throw new Error(`${where}: unknown character "${ch}" at column ${col}, row ${row}`);
       tiles.push(tile);
       if (ch === 'S') spawns.push({ col, row });
+      if (ch === '*') sawStarts.add(`${col},${row}`);
     });
   });
   if (spawns.length === 0) throw new Error(`${where}: no spawn points (S)`);
-  return { data, tiles, spawns, wrapX: !!data.wrapX, wrapY: !!data.wrapY };
+  const saws = parseSaws(where, data.saws ?? [], sawStarts);
+  return { data, tiles, spawns, saws, wrapX: !!data.wrapX, wrapY: !!data.wrapY };
+}
+
+/** Every `*` in the map needs a saw whose route starts there, and every saw starts at a `*`. */
+function parseSaws(where: string, saws: NonNullable<LevelData['saws']>, starts: Set<string>): SawPath[] {
+  if (!Array.isArray(saws)) throw new Error(`${where}: "saws" must be a list`);
+  const used = new Set<string>();
+  const paths = saws.map((saw, i) => {
+    const name = `${where}: saw ${i + 1}`;
+    if (!saw || !Array.isArray(saw.path) || saw.path.length < 2) throw new Error(`${name} needs a path of at least 2 points`);
+    if (typeof saw.speed !== 'number' || !(saw.speed > 0) || saw.speed > TILE / 2) throw new Error(`${name} needs a speed between 0 and ${TILE / 2}`);
+    const points = saw.path.map((point) => {
+      const [col, row] = Array.isArray(point) ? point : [];
+      if (!Number.isInteger(col) || !Number.isInteger(row) || col! < 0 || col! >= COLS || row! < 0 || row! >= ROWS) {
+        throw new Error(`${name}: path point ${JSON.stringify(point)} is not a tile [column, row] of the map`);
+      }
+      return { x: col! * TILE + TILE / 2, y: row! * TILE + TILE / 2 };
+    });
+    const start = `${saw.path[0]![0]},${saw.path[0]![1]}`;
+    if (!starts.has(start)) throw new Error(`${name} starts at [${start}], where the map has no *`);
+    used.add(start);
+    let length = 0;
+    points.forEach((p, k) => {
+      const next = points[(k + 1) % points.length]!;
+      length += Math.hypot(next.x - p.x, next.y - p.y);
+    });
+    return { points, speed: saw.speed, length };
+  });
+  for (const start of starts) if (!used.has(start)) throw new Error(`${where}: the * at [${start}] has no saw in "saws"`);
+  return paths;
 }
 
 /**
@@ -90,9 +135,9 @@ export function isSolid(tile: Tile): boolean {
   return tile === Tile.Solid || tile === Tile.Box;
 }
 
-/** Tiles that can only be landed on from above. */
+/** Tiles that can only be landed on from above: one-way platforms and falling platforms. */
 export function isPlatform(tile: Tile): boolean {
-  return tile === Tile.OneWay;
+  return tile === Tile.OneWay || tile === Tile.Falling;
 }
 
 export function mod(n: number, m: number): number {

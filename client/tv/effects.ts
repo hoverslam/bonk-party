@@ -1,5 +1,6 @@
-// Short-lived visual effects driven by game events (DESIGN.md 3.6, 5): the screen crunch, "+1" and
-// power-up pop-ups, box debris, the pickup sparkle and the POW quake.
+// Short-lived visual effects driven by game events (DESIGN.md 3.6, 5, 7): the screen crunch, "+1" and
+// power-up pop-ups, box debris, the pickup sparkle, the POW quake, trampolines springing, and the
+// match-win confetti.
 
 import type { World } from '../../shared/game.js';
 import { ITEMS, POWER_UPS } from '../../shared/items.js';
@@ -40,8 +41,22 @@ export interface Spot {
   age: number;
 }
 
+export interface Flake {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  /** Confetti sheet frame: its color. */
+  color: number;
+  /** Flutter phase. */
+  spin: number;
+}
+
+/** Trampoline Jump animation: 8 frames at 20 fps. */
+export const TRAMPOLINE_UPDATES = 24;
+
 export class Effects {
-  /** Host setting (3.7); on by default. */
+  /** Screen crunch setting (3.7): also turns off the POW quake. */
   crunchEnabled = true;
   crunch = 0;
   quake = 0;
@@ -50,9 +65,16 @@ export class Effects {
   /** Pickup sparkles, and shield pops (a ring). */
   sparkles: Spot[] = [];
   rings: Spot[] = [];
+  /** Per trampoline tile ("col,row"): updates since a player bounced off it. */
+  trampolines = new Map<string, number>();
+  confetti: Flake[] = [];
 
   /** Call after every world update. */
   update(world: World): void {
+    for (const [key, age] of this.trampolines) {
+      if (age + 1 >= TRAMPOLINE_UPDATES) this.trampolines.delete(key);
+      else this.trampolines.set(key, age + 1);
+    }
     if (this.crunch > 0) this.crunch--;
     if (this.quake > 0) this.quake--;
     for (const list of [this.popups, this.sparkles, this.rings]) for (const p of list) p.age++;
@@ -100,7 +122,10 @@ export class Effects {
           }
           break;
         case 'use':
-          if (e.kind === 'pow') this.quake = QUAKE_UPDATES;
+          if (e.kind === 'pow' && this.crunchEnabled) this.quake = QUAKE_UPDATES;
+          break;
+        case 'trampoline':
+          this.trampolines.set(`${e.col},${e.row}`, 0);
           break;
         case 'shieldBreak': {
           const p = world.players[e.slot];
@@ -120,7 +145,25 @@ export class Effects {
     return this.quake / QUAKE_UPDATES;
   }
 
+  /** Match win (3.1): confetti falls over the whole screen (960 x 540). */
+  startConfetti(): void {
+    this.confetti = [];
+    for (let i = 0; i < 140; i++) this.confetti.push(flake(Math.random() * 960, -Math.random() * 540));
+  }
+
+  /** Moves the confetti by one update; pieces that fell out start again at the top. */
+  updateConfetti(): void {
+    for (const f of this.confetti) {
+      f.spin += 0.15;
+      f.x += f.vx + Math.sin(f.spin) * 0.6;
+      f.y += f.vy;
+      if (f.y > 545) Object.assign(f, flake(Math.random() * 960, -10));
+    }
+  }
+
   reset(): void {
+    this.trampolines.clear();
+    this.confetti = [];
     this.crunch = 0;
     this.quake = 0;
     this.popups = [];
@@ -128,6 +171,10 @@ export class Effects {
     this.sparkles = [];
     this.rings = [];
   }
+}
+
+function flake(x: number, y: number): Flake {
+  return { x, y, vx: (Math.random() - 0.5) * 0.8, vy: 0.8 + Math.random() * 1.2, color: Math.floor(Math.random() * 6), spin: Math.random() * 6 };
 }
 
 export const SPARKLE_LIFETIME = SPARKLE_UPDATES;

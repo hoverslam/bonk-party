@@ -2,7 +2,7 @@
 // All speeds are in pixels per update.
 
 import { Button } from './protocol.js';
-import { ARENA_H, ARENA_W, COLS, ROWS, TILE, isPlatform, isSolid, mod, tileAt, type Level } from './level.js';
+import { ARENA_H, ARENA_W, COLS, ROWS, TILE, Tile, isPlatform, isSolid, mod, tileAt, type Level } from './level.js';
 
 export const UPDATES_PER_SECOND = 60;
 
@@ -31,7 +31,12 @@ export const PHYSICS = {
   jumpBufferUpdates: 6,
   /** ...and a jump this many updates after walking off an edge still counts as from the ground. */
   coyoteUpdates: 5,
+  /** Launch speed off a trampoline: about 7 tiles high (DESIGN.md 4). */
+  trampolineSpeed: 13.6,
 };
+
+/** The trampoline's pad is this far below the top of its tile (the 28 x 28 sprite stands on the tile's floor). */
+export const TRAMPOLINE_TOP = 21;
 
 /** A full jump must rise at least this far, or the level rules break (DESIGN.md 4). */
 export const MIN_JUMP_HEIGHT = 109;
@@ -68,6 +73,8 @@ export interface Body {
   jumped: boolean;
   /** The tile the head hit during the last update (item boxes are hit from below, 5.1), or null. */
   bumped: { col: number; row: number } | null;
+  /** The trampoline the body bounced off during the last update, or null. */
+  trampoline: { col: number; row: number } | null;
 }
 
 export interface Input {
@@ -104,6 +111,7 @@ export function spawnBody(col: number, row: number, facingLeft = false): Body {
     spin: 0,
     jumped: false,
     bumped: null,
+    trampoline: null,
   };
 }
 
@@ -156,6 +164,14 @@ export function stepBody(level: Level, b: Body, input: Input): void {
 
   if (moveX(level, b, b.vx)) b.vx = 0;
   moveY(level, b);
+  if (b.trampoline) {
+    // Launched: no jump to cut short, and a double jump is available again.
+    b.vy = -P.trampolineSpeed;
+    b.onGround = false;
+    b.jumping = false;
+    b.coyote = 0;
+    b.airJumpsLeft = b.airJumps;
+  }
   b.coyote = b.onGround ? P.coyoteUpdates : Math.max(0, b.coyote - 1);
   if (b.onGround) {
     b.airJumpsLeft = b.airJumps;
@@ -203,6 +219,7 @@ function moveX(level: Level, b: Body, dx: number): boolean {
 
 function moveY(level: Level, b: Body): void {
   b.bumped = null;
+  b.trampoline = null;
   const hit = sweepY(level, b, PHYSICS.width, PHYSICS.height);
   if (hit === 'ceiling') b.jumping = false;
 }
@@ -215,6 +232,7 @@ export interface Mover {
   vy: number;
   onGround: boolean;
   bumped?: { col: number; row: number } | null;
+  trampoline?: { col: number; row: number } | null;
 }
 
 /**
@@ -236,8 +254,9 @@ export function sweepX(level: Level, m: Mover, w: number, h: number, dx: number)
 }
 
 /**
- * Moves a w x h box down or up by its vy: lands on ground and one-way platforms, stops under ceilings.
- * Sets onGround, stops vy, and records the ceiling tile in `bumped`.
+ * Moves a w x h box down or up by its vy: lands on ground, platforms and trampoline pads, stops under
+ * ceilings. Sets onGround, stops vy, and records the ceiling tile in `bumped` and the trampoline in
+ * `trampoline` (players bounce off it, everything else rests on it).
  */
 export function sweepY(level: Level, m: Mover, w: number, h: number): 'floor' | 'ceiling' | null {
   const prevBottom = m.y + h;
@@ -247,6 +266,20 @@ export function sweepY(level: Level, m: Mover, w: number, h: number): 'floor' | 
   const c1 = Math.floor((m.x + w - EPS) / TILE);
 
   if (m.vy > 0) {
+    // Trampoline pads sit inside their tile: check every row the bottom passed through.
+    const bottom = m.y + h;
+    for (let row = Math.floor(prevBottom / TILE); row <= Math.floor((bottom - EPS) / TILE); row++) {
+      const pad = row * TILE + TRAMPOLINE_TOP;
+      if (prevBottom > pad + EPS || bottom < pad) continue;
+      for (let c = c0; c <= c1; c++) {
+        if (tileAt(level, c, row) !== Tile.Trampoline) continue;
+        m.y = pad - h;
+        m.vy = 0;
+        m.onGround = true;
+        if ('trampoline' in m) m.trampoline = { col: level.wrapX ? mod(c, COLS) : c, row: level.wrapY ? mod(row, ROWS) : row };
+        return 'floor';
+      }
+    }
     // Speeds stay below one tile per update, so only the row the bottom just entered can be hit.
     const row = Math.floor((m.y + h - EPS) / TILE);
     const top = row * TILE;

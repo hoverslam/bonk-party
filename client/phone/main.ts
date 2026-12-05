@@ -2,6 +2,7 @@
 
 import {
   NAME_MAX,
+  SETTING_CHOICES,
   cleanName,
   normalizeCode,
   type BuzzMsg,
@@ -36,8 +37,11 @@ const PING_MS = 2000;
 
 const state = {
   code: normalizeCode(location.pathname.match(/^\/c\/([A-Za-z]{4})/)?.[1]) ?? '',
+  /** Level names, from the TV (for the host's settings). */
+  levels: [] as string[],
   name: localStorage.getItem(NAME_KEY) ?? '',
   joined: false,
+  showingResults: false,
   slot: -1,
   buttons: 0,
   seq: 0,
@@ -90,12 +94,28 @@ const PHASE_TEXT: Partial<Record<Phase, string>> = {
 
 function onState(msg: StateMsg): void {
   $('host-badge').hidden = !msg.isHost;
-  const hostLobby = msg.isHost && msg.phase === 'lobby';
+  const hostLobby = msg.isHost && msg.phase === 'lobby' && !msg.waiting;
   const start = $<HTMLButtonElement>('start-button');
   start.hidden = !hostLobby;
   start.disabled = !msg.canStart;
-  $('settings').hidden = !(hostLobby && msg.settings);
-  if (msg.settings) showSettings(msg.settings);
+  if (msg.options) {
+    state.levels = msg.options.levels;
+  }
+  const showingSettings = hostLobby && !!msg.settings;
+  $('settings').hidden = !showingSettings;
+  pad.classList.toggle('host-lobby', showingSettings);
+  if (showingSettings) {
+    releaseAll();
+    showSettings(msg.settings!);
+  }
+  // The host can pause during a match (10.1, 11.4).
+  const inMatch = msg.phase === 'countdown' || msg.phase === 'play' || msg.phase === 'out' || !!msg.waiting;
+  $('pause-button').hidden = !(msg.isHost && inMatch && msg.phase !== 'paused');
+  const paused = msg.phase === 'paused';
+  $('paused').hidden = !paused;
+  $('paused-text').textContent = msg.isHost ? 'Paused' : 'Paused by host';
+  $('paused-buttons').hidden = !msg.isHost;
+  if (paused) releaseAll();
   const lives = $('lives');
   lives.hidden = msg.lives === null;
   lives.textContent = `♥ ${msg.lives ?? ''}`;
@@ -107,23 +127,79 @@ function onState(msg: StateMsg): void {
 
   let text = PHASE_TEXT[msg.phase] ?? '';
   if (hostLobby) text = msg.canStart ? "You're the host" : 'Need a 2nd player';
+  if (msg.waiting) text = 'You play from the next round';
   if (msg.dead) text = 'Respawning…';
   $('phase').textContent = text;
 
-  if (msg.phase === 'results' && msg.stats) {
+  if (msg.phase === 'results' && msg.match) {
+    const m = msg.match;
+    const title = m.you ? 'You won the match!' : m.winner ? `${m.winner} won the match` : 'Match over';
+    showMessage(`${title}\n\nRound wins ${m.wins} · Kills ${m.kills} · Deaths ${m.deaths}`);
+    state.showingResults = true;
+  } else if (msg.phase === 'results' && msg.stats) {
     const s = msg.stats;
     const title = s.result === 'win' ? 'You won the round!' : s.result === 'draw' ? 'Draw!' : 'Round over';
     showMessage(`${title}\n\nKills ${s.kills} · Deaths ${s.deaths} · Best streak ${s.bestStreak}`);
-  } else if (state.joined && messageText.textContent?.includes('Best streak')) {
+    state.showingResults = true;
+  } else if (state.joined && state.showingResults) {
+    state.showingResults = false;
     hideMessage();
   }
 }
 
-/** Marks the current choice of every setting. */
+/** The settings and their choices (3.7). Labels for values that aren't shown as they are. */
+const SETTINGS: { key: keyof Settings; name: string }[] = [
+  { key: 'level', name: 'Level' },
+  { key: 'powerUps', name: 'Power-ups' },
+  { key: 'lives', name: 'Lives' },
+  { key: 'difficulty', name: 'CPU difficulty' },
+  { key: 'roundsToWin', name: 'Rounds to win' },
+  { key: 'cpuPlayers', name: 'CPU players' },
+  { key: 'announcer', name: 'Announcer' },
+  { key: 'crunch', name: 'Screen crunch' },
+  { key: 'music', name: 'Music' },
+];
+const LABELS: Record<string, string> = { random: 'Random', fill: 'Fill', off: 'Off', on: 'On', few: 'Few', normal: 'Normal', many: 'Many', easy: 'Easy', hard: 'Hard' };
+
+function choicesOf(key: keyof Settings): { value: string; label: string }[] {
+  return (SETTING_CHOICES[key] as readonly (string | number)[]).map((c) => ({ value: String(c), label: LABELS[String(c)] ?? String(c) }));
+}
+
+/** Builds the settings the first time, then marks the current choice of each. */
 function showSettings(settings: Settings): void {
-  for (const choice of document.querySelectorAll<HTMLElement>('#settings .choice')) {
-    const value = settings[choice.dataset.setting as keyof Settings];
+  const panel = $('settings');
+  if (!panel.firstChild) {
+    panel.replaceChildren(
+      ...SETTINGS.map(({ key, name }) => {
+        const box = document.createElement('div');
+        box.className = 'setting';
+        const label = document.createElement('span');
+        label.className = 'setting-name';
+        label.textContent = name;
+        const choice = document.createElement('span');
+        choice.className = 'choice';
+        choice.dataset.setting = key;
+        for (const c of choicesOf(key)) {
+          const button = document.createElement('button');
+          button.type = 'button';
+          button.dataset.value = c.value;
+          button.textContent = c.label;
+          choice.append(button);
+        }
+        box.append(label, choice);
+        return box;
+      }),
+    );
+  }
+  for (const choice of panel.querySelectorAll<HTMLElement>('.choice')) {
+    const value = String(settings[choice.dataset.setting as keyof Settings]);
     for (const button of choice.querySelectorAll<HTMLButtonElement>('button')) button.classList.toggle('on', button.dataset.value === value);
+  }
+  // The chosen level by name.
+  const levelName = panel.querySelector<HTMLElement>('.choice[data-setting="level"]')?.previousElementSibling as HTMLElement | null;
+  if (levelName) {
+    const name = settings.level === 'random' ? '' : (state.levels[Number(settings.level) - 1] ?? '');
+    levelName.textContent = name ? `Level · ${name}` : 'Level';
   }
 }
 
@@ -286,8 +362,8 @@ function releaseAll(): void {
   updateButtons();
 }
 
-/** Real buttons in the top bar (Start) work as normal buttons, not as game buttons. */
-const isUiButton = (target: EventTarget | null) => target instanceof Element && target.closest('button') !== null;
+/** Real buttons (Start, Pause, the settings) work as normal buttons, not as game buttons; the settings scroll. */
+const isUiButton = (target: EventTarget | null) => target instanceof Element && target.closest('button, #settings') !== null;
 
 pad.addEventListener('pointerdown', (e) => {
   if (isUiButton(e.target)) return;
@@ -315,6 +391,9 @@ pad.addEventListener(
   { passive: false },
 );
 $('start-button').addEventListener('click', () => conn.send({ t: 'start' }));
+$('pause-button').addEventListener('click', () => conn.send({ t: 'pause' }));
+$('resume-button').addEventListener('click', () => conn.send({ t: 'resume' }));
+$('end-button').addEventListener('click', () => conn.send({ t: 'end' }));
 $('settings').addEventListener('click', (e) => {
   const button = (e.target as Element).closest<HTMLButtonElement>('.choice button');
   const setting = button?.closest<HTMLElement>('.choice')?.dataset.setting;
