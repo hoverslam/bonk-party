@@ -1,12 +1,13 @@
-// Draws the arena: level background, terrain, platforms, item boxes, players and effects
-// (DESIGN.md 3.6, 7.1, 11.1, 11.2).
+// Draws the arena: level background, terrain, platforms, item boxes, power-ups, projectiles,
+// players and effects (DESIGN.md 3.6, 5, 7.1, 11.1, 11.2).
 
 import { RULES, playersOf, type Player, type World } from '../../shared/game.js';
+import { ITEMS, itemSize, type PowerUp } from '../../shared/items.js';
 import { ARENA_H, ARENA_W, COLS, ROWS, TILE, Tile, tileAt, type Level } from '../../shared/level.js';
 import { PHYSICS, UPDATES_PER_SECOND, type Pose } from '../../shared/physics.js';
 import { SLOT_COLORS } from '../common/slots.js';
 import { loadImage, spriteUrl, type Manifest, type Sheet } from './assets.js';
-import { POPUP_LIFETIME, type Effects } from './effects.js';
+import { ITEM_BLINK_FROM, RING_LIFETIME, type Effects } from './effects.js';
 import type { PixelFont } from './font.js';
 import { drawBackground } from './screens.js';
 
@@ -21,6 +22,12 @@ export interface Sprites {
   characters: CharacterSheets[];
   appearing: Sheet;
   disappearing: Sheet;
+  boxIdle: Sheet;
+  boxHit: Sheet;
+  boxBreak: Sheet;
+  /** The look of each power-up: a fruit, or the spiked ball (5.2). */
+  powerUps: Record<PowerUp, Sheet>;
+  collected: Sheet;
 }
 
 export interface ArenaGfx {
@@ -28,22 +35,12 @@ export interface ArenaGfx {
   background: HTMLImageElement;
   /** Terrain and platforms, drawn once when the level loads. */
   tiles: HTMLCanvasElement;
-  box: HTMLImageElement;
-  boxes: { col: number; row: number }[];
 }
 
 export async function loadArena(manifest: Manifest, level: Level): Promise<ArenaGfx> {
   const bgFile = manifest.backgrounds[level.data.background] ?? manifest.backgrounds.Blue!;
-  const [background, terrain, box] = await Promise.all([
-    loadImage(spriteUrl(manifest, bgFile)),
-    loadImage(spriteUrl(manifest, manifest.terrain.file)),
-    loadImage(spriteUrl(manifest, manifest.sprites.boxIdle!.file)),
-  ]);
-  const boxes: ArenaGfx['boxes'] = [];
-  for (let row = 0; row < ROWS; row++) {
-    for (let col = 0; col < COLS; col++) if (tileAt(level, col, row) === Tile.Box) boxes.push({ col, row });
-  }
-  return { level, background, tiles: renderTiles(manifest, level, terrain), box, boxes };
+  const [background, terrain] = await Promise.all([loadImage(spriteUrl(manifest, bgFile)), loadImage(spriteUrl(manifest, manifest.terrain.file))]);
+  return { level, background, tiles: renderTiles(manifest, level, terrain) };
 }
 
 /**
@@ -103,32 +100,110 @@ export function drawArena(ctx: CanvasRenderingContext2D, gfx: ArenaGfx, sprites:
   ctx.clip();
   ctx.translate(ARENA_X, ARENA_Y);
 
-  // Screen crunch (3.6): squash vertically around the middle and shake.
+  // Screen crunch (3.6): squash vertically around the middle and shake. The POW shockwave only shakes.
   const crunch = fx.crunchAmount();
-  if (crunch > 0) {
-    const shake = Math.round(3 * crunch);
-    ctx.translate(randomInt(-shake, shake), ARENA_H / 2 + randomInt(-shake, shake));
-    ctx.scale(1, 1 - 0.1 * crunch);
-    ctx.translate(0, -ARENA_H / 2);
-  }
+  const shake = Math.round(3 * crunch + 4 * fx.quakeAmount());
+  ctx.translate(randomInt(-shake, shake), ARENA_H / 2 + randomInt(-shake, shake));
+  if (crunch > 0) ctx.scale(1, 1 - 0.1 * crunch);
+  ctx.translate(0, -ARENA_H / 2);
 
   ctx.drawImage(gfx.tiles, 0, 0);
-  for (const b of gfx.boxes) ctx.drawImage(gfx.box, b.col * TILE + (TILE - gfx.box.width) / 2, b.row * TILE + (TILE - gfx.box.height) / 2);
+  const level = world.level;
+  const frameOf = (ticks: number) => Math.floor(ticks / TICKS_PER_FRAME);
+
+  for (const box of world.boxes) {
+    if (box.state === 'broken') continue;
+    const sheet = box.state === 'hit' ? sprites.boxHit : sprites.boxIdle;
+    sheet.draw(ctx, box.state === 'hit' ? frameOf(box.ticks) : 0, box.col * TILE + (TILE - sheet.w) / 2, box.row * TILE + (TILE - sheet.h) / 2);
+  }
+  for (const d of fx.debris) sprites.boxBreak.draw(ctx, d.frame, Math.round(d.x), Math.round(d.y));
+
+  // Loose power-ups, blinking before they disappear (5.1).
+  for (const item of world.items) {
+    if (item.ticks >= ITEM_BLINK_FROM && Math.floor(item.ticks / 4) % 2 === 0) continue;
+    const sheet = sprites.powerUps[item.kind];
+    const half = ITEMS.itemSize / 2;
+    wrapped(level, Math.round(item.x + half - sheet.w / 2), Math.round(item.y + half - sheet.h / 2), sheet.w, (x, y) => sheet.draw(ctx, time * 20, x, y));
+  }
 
   // Ghosts behind everyone else.
   const players = playersOf(world).sort((a, b) => Number(b.state === 'ghost') - Number(a.state === 'ghost'));
-  for (const p of players) drawPlayer(ctx, gfx.level, sprites, p, alpha, time);
+  for (const p of players) drawPlayer(ctx, level, sprites, p, alpha, time, world.tick);
 
+  for (const shot of world.projectiles) {
+    const size = itemSize(shot.kind);
+    const x = Math.round(shot.x);
+    const y = Math.round(shot.y);
+    if (shot.kind === 'fireball') {
+      wrapped(level, x, y, size, (dx, dy) => drawFireball(ctx, dx, dy, shot.ticks));
+    } else {
+      // Rolls: a quarter turn every 8 px travelled.
+      const sheet = sprites.powerUps.spikedBall;
+      const turn = Math.floor(shot.x / 8) % 4;
+      wrapped(level, x + size / 2 - sheet.w / 2, y + size / 2 - sheet.h / 2, sheet.w, (dx, dy) => drawTurned(ctx, sheet, dx, dy, turn));
+    }
+  }
+
+  for (const s of fx.sparkles) sprites.collected.draw(ctx, frameOf(s.age), Math.round(s.x - 16), Math.round(s.y - 16));
+  for (const r of fx.rings) drawRing(ctx, r.x, r.y, 12 + r.age * 2, `rgba(160, 230, 255, ${1 - r.age / RING_LIFETIME})`);
   for (const popup of fx.popups) {
-    const rise = Math.round((popup.age / POPUP_LIFETIME) * 20);
-    sprites.font.draw(ctx, '+1', popup.x, popup.y - rise, { align: 'center', shadow: true });
+    const rise = Math.round((popup.age / popup.life) * 20);
+    sprites.font.draw(ctx, popup.text, Math.round(popup.x), Math.round(popup.y - rise), { align: 'center', shadow: true });
   }
   ctx.restore();
 }
 
+/** A small original fireball (not in the pack, 11.1): a flickering orange ball with a yellow core. */
+function drawFireball(ctx: CanvasRenderingContext2D, x: number, y: number, ticks: number): void {
+  const flicker = Math.floor(ticks / 3) % 2;
+  ctx.fillStyle = '#c4302b';
+  ctx.fillRect(x + 2, y, 6, 10);
+  ctx.fillRect(x, y + 2, 10, 6);
+  ctx.fillStyle = '#f7a531';
+  ctx.fillRect(x + 2, y + 2, 6, 6);
+  ctx.fillStyle = '#fff3a0';
+  ctx.fillRect(x + 3 + flicker, y + 3, 3, 3);
+}
+
+/** Draws frame 0 of a sheet turned by quarter turns (pixel art stays sharp). */
+function drawTurned(ctx: CanvasRenderingContext2D, sheet: Sheet, x: number, y: number, quarter: number): void {
+  ctx.save();
+  ctx.translate(x + sheet.w / 2, y + sheet.h / 2);
+  ctx.rotate((quarter * Math.PI) / 2);
+  sheet.draw(ctx, 0, -sheet.w / 2, -sheet.h / 2);
+  ctx.restore();
+}
+
+/** A one-pixel circle, drawn pixel by pixel so it stays crisp. */
+function drawRing(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number, color: string): void {
+  ctx.fillStyle = color;
+  const steps = Math.ceil(r * 6);
+  for (let i = 0; i < steps; i++) {
+    const a = (i / steps) * Math.PI * 2;
+    ctx.fillRect(Math.round(cx + Math.cos(a) * r), Math.round(cy + Math.sin(a) * r), 1, 1);
+  }
+}
+
+// A 32 x 32 scratch canvas for tinting character frames (invincibility).
+const tint = document.createElement('canvas');
+tint.width = tint.height = 32;
+const tintCtx = tint.getContext('2d')!;
+
+function drawTinted(ctx: CanvasRenderingContext2D, sheet: Sheet, frame: number, x: number, y: number, flip: boolean, color: string): void {
+  tintCtx.globalCompositeOperation = 'source-over';
+  tintCtx.clearRect(0, 0, 32, 32);
+  sheet.draw(tintCtx, frame, 0, 0, 1, flip);
+  tintCtx.globalCompositeOperation = 'source-atop';
+  tintCtx.globalAlpha = 0.6;
+  tintCtx.fillStyle = color;
+  tintCtx.fillRect(0, 0, 32, 32);
+  tintCtx.globalAlpha = 1;
+  ctx.drawImage(tint, x, y);
+}
+
 const TICKS_PER_FRAME = UPDATES_PER_SECOND / 20; // animations play at 20 fps (11.1)
 
-function drawPlayer(ctx: CanvasRenderingContext2D, level: Level, sprites: Sprites, p: Player, alpha: number, time: number): void {
+function drawPlayer(ctx: CanvasRenderingContext2D, level: Level, sprites: Sprites, p: Player, alpha: number, time: number, tick: number): void {
   const sheets = sprites.characters[p.slot];
   if (!sheets) return;
   const b = p.body;
@@ -148,9 +223,22 @@ function drawPlayer(ctx: CanvasRenderingContext2D, level: Level, sprites: Sprite
     case 'alive': {
       // Blink while invulnerable after spawning (3.4).
       if (p.invulnerable > 0 && Math.floor(p.invulnerable / 4) % 2 === 0) ctx.globalAlpha = 0.35;
+      // Stunned by a POW: the Hit animation and stars over the head (11.1).
+      const sheet = p.stunned > 0 ? sheets.hit : sheets[b.pose];
+      const frame = p.stunned > 0 ? frameOf(p.stunned) : frameOf(b.poseTicks);
+      // Invincible: a rainbow flash, slowing down in the last 2 seconds (5.2).
+      const rainbow = p.star > 0 && (p.star > 120 || Math.floor(p.star / 6) % 2 === 0);
+      const hue = (tick * 24) % 360;
       wrapped(level, sx, sy, 32, (dx, dy) => {
-        sheets[b.pose].draw(ctx, frameOf(b.poseTicks), dx, dy, 1, b.facingLeft);
-        drawSlotArrow(ctx, dx + 16, dy, SLOT_COLORS[p.slot]!);
+        if (rainbow) drawTinted(ctx, sheet, frame, dx, dy, b.facingLeft, `hsl(${hue}, 100%, 60%)`);
+        else sheet.draw(ctx, frame, dx, dy, 1, b.facingLeft);
+        if (p.item === 'spikedBall') sprites.powerUps.spikedBall.draw(ctx, 0, dx + 2, dy - 22);
+        if (p.shield > 0 && (p.shield > 120 || Math.floor(p.shield / 6) % 2 === 0)) {
+          drawRing(ctx, dx + 16, dy + 32 - PHYSICS.height / 2, 19, 'rgba(160, 230, 255, 0.9)');
+          drawRing(ctx, dx + 16, dy + 32 - PHYSICS.height / 2, 18, 'rgba(255, 255, 255, 0.5)');
+        }
+        if (p.stunned > 0) drawStunStars(ctx, dx + 16, dy + 2, tick);
+        else drawSlotArrow(ctx, dx + 16, p.item === 'spikedBall' ? dy - 22 : dy, SLOT_COLORS[p.slot]!);
       });
       ctx.globalAlpha = 1;
       break;
@@ -177,6 +265,18 @@ function drawPlayer(ctx: CanvasRenderingContext2D, level: Level, sprites: Sprite
       ctx.globalAlpha = 1;
       break;
     }
+  }
+}
+
+/** Three little stars circling over a stunned player's head (an original sprite, 11.1). */
+function drawStunStars(ctx: CanvasRenderingContext2D, cx: number, cy: number, tick: number): void {
+  for (let i = 0; i < 3; i++) {
+    const a = tick / 8 + (i * Math.PI * 2) / 3;
+    const x = Math.round(cx + Math.cos(a) * 10);
+    const y = Math.round(cy + Math.sin(a) * 3);
+    ctx.fillStyle = '#ffe14d';
+    ctx.fillRect(x - 1, y, 3, 1);
+    ctx.fillRect(x, y - 1, 1, 3);
   }
 }
 

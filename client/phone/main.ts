@@ -98,6 +98,8 @@ function onState(msg: StateMsg): void {
   const lives = $('lives');
   lives.hidden = msg.lives === null;
   lives.textContent = `♥ ${msg.lives ?? ''}`;
+  $('item').hidden = !msg.item;
+  $('item').textContent = msg.item ?? '';
 
   pad.classList.toggle('dead', !!msg.dead);
   pad.classList.toggle('out', msg.phase === 'out');

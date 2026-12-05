@@ -78,7 +78,7 @@ export function drawLobby(ctx: CanvasRenderingContext2D, gfx: Gfx, view: LobbyVi
   view.slots.forEach((slot, i) => drawSlot(ctx, gfx, slot, view.settings, i, CARD.x[i % 2]!, CARD.y[i >> 1]!, time));
 
   // The host's current settings (11.3).
-  const cpu = view.settings.cpuPlayers === 'fill' ? 'FILL TO 4' : 'OFF';
+  const cpu = view.settings.cpuPlayers === 'fill' ? 'FILL' : 'OFF';
   font.draw(ctx, `CPU PLAYERS: ${cpu}`, CARD.x[0]!, CARD.y[1]! + CARD.h + 14, { scale: 2, shadow: true });
 }
 

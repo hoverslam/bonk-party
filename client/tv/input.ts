@@ -23,6 +23,7 @@ export class Inputs {
   private readonly held = new Array<number>(SLOT_COUNT).fill(0);
   /** Jump went down since the last take(): a tap between two updates still jumps. */
   private readonly jumpLatch = new Array<boolean>(SLOT_COUNT).fill(false);
+  private readonly actionLatch = new Array<boolean>(SLOT_COUNT).fill(false);
   /** Slots that have used the keyboard since the page loaded. */
   readonly keyboardSlots = new Set<number>();
   /** Called when a keyboard player presses a key for the first time. */
@@ -48,10 +49,11 @@ export class Inputs {
     return this.held[slot] ?? 0;
   }
 
-  /** The input for one update. Clears the jump latch. */
+  /** The input for one update. Clears the jump and action latches. */
   take(slot: number): Input {
-    const input = { held: this.held[slot] ?? 0, jumpPressed: this.jumpLatch[slot] ?? false };
+    const input = { held: this.held[slot] ?? 0, jumpPressed: this.jumpLatch[slot] ?? false, actionPressed: this.actionLatch[slot] ?? false };
     this.jumpLatch[slot] = false;
+    this.actionLatch[slot] = false;
     return input;
   }
 
@@ -71,6 +73,7 @@ export class Inputs {
   private update(slot: number): void {
     const buttons = this.phone[slot]! | this.keyboard[slot]!;
     if (buttons & Button.Jump && !(this.held[slot]! & Button.Jump)) this.jumpLatch[slot] = true;
+    if (buttons & Button.Action && !(this.held[slot]! & Button.Action)) this.actionLatch[slot] = true;
     this.held[slot] = buttons;
   }
 }

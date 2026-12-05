@@ -11,6 +11,7 @@
 // lose. It sees the others with a delay (its reaction time), which is what the difficulty mostly changes.
 
 import type { Player, World } from './game.js';
+import { ITEMS, itemSize, moveItem, moveProjectile, type PowerUp, type Projectile } from './items.js';
 import { ARENA_H, ARENA_W, COLS, ROWS, TILE, Tile, isPlatform, isSolid, mod, tileAt, type Level } from './level.js';
 import { PHYSICS, isOutOfArena, spawnBody, stepBody, type Body, type Input } from './physics.js';
 import { Button, SLOT_COUNT } from './protocol.js';
@@ -31,12 +32,14 @@ interface Skill {
   horizon: number;
   /** Chance that a jump comes out a bit wrong. */
   misjudge: number;
+  /** Chance per decision of even considering the stored power-up. */
+  useItems: number;
 }
 
 export const SKILLS: Record<Difficulty, Skill> = {
-  easy: { delay: 18, interval: 12, horizon: 24, misjudge: 0.35 }, // about 300 ms
-  normal: { delay: 9, interval: 6, horizon: 40, misjudge: 0.1 }, // about 150 ms
-  hard: { delay: 4, interval: 3, horizon: 60, misjudge: 0 }, // about 60 ms
+  easy: { delay: 18, interval: 12, horizon: 24, misjudge: 0.35, useItems: 0.1 }, // about 300 ms, rarely uses items
+  normal: { delay: 9, interval: 6, horizon: 40, misjudge: 0.1, useItems: 0.5 }, // about 150 ms
+  hard: { delay: 4, interval: 3, horizon: 60, misjudge: 0, useItems: 1 }, // about 60 ms, uses items well
 };
 
 // --- Button plans ---------------------------------------------------------------------------
@@ -75,14 +78,15 @@ const GROUND_PLANS: Plan[] = (() => {
   return plans;
 })();
 
-/** Plans tried in the air: steering, and keeping Jump held to rise higher. */
-function airPlans(holdingJump: boolean): Plan[] {
+/** Plans tried in the air: steering, keeping Jump held to rise higher, and the double jump if there is one. */
+function airPlans(holdingJump: boolean, canDoubleJump: boolean): Plan[] {
   const plans: Plan[] = [];
   for (const dir of [-1, 0, 1]) {
     for (const frames of [8, FOREVER]) {
       plans.push(plan(dir, frames, 0, 0, false));
       if (holdingJump) plans.push(plan(dir, frames, 0, 30, false));
     }
+    if (canDoubleJump) plans.push(plan(dir, FOREVER, 0, 30, true));
   }
   return plans;
 }
@@ -97,7 +101,7 @@ export function planInput(p: Plan, t: number): Input {
 
 // --- Running a plan with the real physics -------------------------------------------------------
 
-type Outcome = 'land' | 'kill' | 'death' | 'timeout';
+type Outcome = 'land' | 'kill' | 'death' | 'timeout' | 'pickup' | 'box';
 
 interface SimResult {
   outcome: Outcome;
@@ -105,8 +109,8 @@ interface SimResult {
   body: Body;
 }
 
-/** Called after every simulated update; returns 'kill' or 'death' if the bot meets someone. */
-type Check = (b: Body, t: number) => 'kill' | 'death' | null;
+/** Called after every simulated update: whether the bot stomps someone, dies, takes a power-up or hits a box. */
+type Check = (b: Body, t: number) => 'kill' | 'death' | 'pickup' | 'box' | null;
 
 /**
  * Runs a plan from a body (which is not changed) until the body lands after being in the air,
@@ -273,6 +277,8 @@ interface Seen {
   alive: boolean;
   lives: number;
   invulnerable: number;
+  star: number;
+  stunned: number;
 }
 
 /** A predicted position of another player. */
@@ -281,15 +287,24 @@ interface Ghost {
   y: number;
   prevY: number;
   vy: number;
+  onGround: boolean;
 }
 
 interface Opponent {
   slot: number;
   /** Predicted positions, index = updates from now (0 = now). */
   path: Ghost[];
-  /** Invulnerable for this many more updates (as far as the bot knows). */
+  /** Invulnerable, invincible for this many more updates (as far as the bot knows). */
   invulnerable: number;
+  star: number;
   lives: number;
+}
+
+/** Predicted positions of a moving thing (power-up or projectile), index = updates from now. */
+interface Track {
+  size: number;
+  path: { x: number; y: number }[];
+  kind: PowerUp;
 }
 
 interface BotState {
@@ -302,10 +317,15 @@ interface BotState {
   target: number | null;
   wanderNode: number;
   wanderUntil: number;
+  /** Press Action on the next update. */
+  action: boolean;
 }
 
 // Scoring (all in updates, lower is better).
 const KILL = -1000;
+const BOX = -150; // hitting an item box, if no power-up is stored
+const STAR_FEAR = 1.5; // per pixel closer than STAR_RANGE to an invincible opponent
+const STAR_RANGE = 160;
 const DEATH = 5000;
 const LOST = 300; // no route, or no landing in sight
 const MIN_FRAMES = 16;
@@ -338,6 +358,7 @@ export class Bots {
       target: null,
       wanderNode: -1,
       wanderUntil: 0,
+      action: false,
     }));
   }
 
@@ -358,7 +379,15 @@ export class Bots {
     this.history.push(
       world.players.map((p, slot) =>
         p
-          ? { body: { ...p.body }, held: inputs[slot]?.held ?? 0, alive: p.state === 'alive', lives: p.lives, invulnerable: p.invulnerable }
+          ? {
+              body: { ...p.body },
+              held: inputs[slot]?.held ?? 0,
+              alive: p.state === 'alive',
+              lives: p.lives,
+              invulnerable: p.invulnerable,
+              star: p.star,
+              stunned: p.stunned,
+            }
           : null,
       ),
     );
@@ -378,22 +407,34 @@ export class Bots {
       this.think(world, me, bot);
       bot.nextThink = this.tick + this.skill.interval;
     }
-    return planInput(bot.plan, bot.t++);
+    const input = planInput(bot.plan, bot.t++);
+    if (bot.action) {
+      input.held |= Button.Action;
+      input.actionPressed = true;
+      bot.action = false;
+    }
+    return input;
   }
 
   /** Picks the plan with the best outcome from here. */
   private think(world: World, me: Player, bot: BotState): void {
     const opponents = this.predict(bot.slot);
-    const goal = this.chooseGoal(me, bot, opponents);
-    const check = this.meetings(me, opponents);
+    const items = this.trackItems(world);
+    const shots = this.trackShots(world, bot.slot);
+    const goal = this.chooseGoal(world, me, bot, opponents);
+    const check = this.meetings(world, me, opponents, items, shots);
     const level = world.level;
     const holdingJump = (planInput(bot.plan, Math.max(0, bot.t - 1)).held & Button.Jump) !== 0;
+    const value = (kind: PowerUp | null) => (kind ? this.itemValue(me, kind) : 0);
+    const pickedUp = (r: SimResult) => value(items.find((i) => touchesTrack(level, r.body, i, r.frames))?.kind ?? null);
 
-    let best = { plan: bot.plan, offset: bot.t, cost: this.cost(level, me, bot.plan, bot.t, goal, opponents, check) - KEEP_PLAN };
-    for (const p of me.body.onGround ? GROUND_PLANS : airPlans(holdingJump)) {
-      const cost = this.cost(level, me, p, 0, goal, opponents, check);
+    const evaluate = (p: Plan, offset: number) => this.cost(level, me, p, offset, goal, opponents, check, pickedUp);
+    let best = { plan: bot.plan, offset: bot.t, cost: evaluate(bot.plan, bot.t) - KEEP_PLAN };
+    for (const p of me.body.onGround ? GROUND_PLANS : airPlans(holdingJump, me.body.airJumpsLeft > 0)) {
+      const cost = evaluate(p, 0);
       if (cost < best.cost) best = { plan: p, offset: 0, cost };
     }
+    if (me.item && me.cooldown === 0 && this.random() < this.skill.useItems) bot.action = this.shouldUse(world, me, opponents);
 
     let chosen = best.plan;
     if (best.offset === 0 && chosen.press && this.random() < this.skill.misjudge) chosen = this.misjudge(chosen);
@@ -401,12 +442,27 @@ export class Bots {
     bot.t = best.offset;
   }
 
-  /** How good a plan is: a stomp is best, getting stomped or killed worst, otherwise time to the goal. */
-  private cost(level: Level, me: Player, p: Plan, offset: number, goal: number, opponents: Opponent[], check: Check): number {
+  /**
+   * How good a plan is: a stomp is best, then power-ups and boxes, then the time to the goal;
+   * getting killed is worst.
+   */
+  private cost(
+    level: Level,
+    me: Player,
+    p: Plan,
+    offset: number,
+    goal: number,
+    opponents: Opponent[],
+    check: Check,
+    pickedUp: (r: SimResult) => number,
+  ): number {
     const r = simulate(level, me.body, p, offset, 120, check);
-    if (r.outcome === 'kill') {
-      // Only go for it if the plan is safe even when the stomp doesn't happen (the opponent moves).
-      return simulate(level, me.body, p, offset, 120).outcome === 'death' ? DEATH : KILL + r.frames;
+    if (r.outcome === 'kill' || r.outcome === 'pickup' || r.outcome === 'box') {
+      // Only go for it if the plan is safe even when it doesn't work out (the opponent or item moves).
+      if (simulate(level, me.body, p, offset, 120).outcome === 'death') return DEATH;
+      if (r.outcome === 'kill') return KILL + r.frames;
+      if (r.outcome === 'box') return (me.item ? BOX / 3 : BOX) + r.frames;
+      return r.frames - pickedUp(r);
     }
     if (r.outcome === 'death') return DEATH - r.frames;
     // Every plan counts at least MIN_FRAMES: walking off from standing still gains little in a few
@@ -421,7 +477,89 @@ export class Bots {
       const above = clamp(wrapDelta(r.body.y, g.y, ARENA_H, level.wrapY), -NEAR, NEAR);
       cost -= above * ABOVE_WEIGHT;
     }
+    // Keep away from invincible opponents (unless invincible too).
+    for (const o of opponents) {
+      if (o.star - r.frames <= 0 || me.star - r.frames > 0) continue;
+      const g = o.path[Math.min(r.frames, o.path.length - 1)]!;
+      const dist = Math.hypot(wrapDelta(r.body.x, g.x, ARENA_W, level.wrapX), wrapDelta(r.body.y, g.y, ARENA_H, level.wrapY));
+      cost += Math.max(0, STAR_RANGE - dist) * STAR_FEAR;
+    }
     return cost;
+  }
+
+  /** How much a power-up is worth to this bot right now, in updates of travel. */
+  private itemValue(me: Player, kind: PowerUp): number {
+    switch (kind) {
+      case 'life':
+        return me.lives < ITEMS.maxLives ? 400 : 0;
+      case 'star':
+        return 400;
+      case 'shield':
+        return me.shield > 0 ? 50 : 300;
+      case 'doubleJump':
+        return me.body.airJumps > 0 ? 0 : 200;
+      default:
+        return me.item ? 80 : 300;
+    }
+  }
+
+  /** Where the loose power-ups will slide in the next updates. */
+  private trackItems(world: World): Track[] {
+    return world.items.map((item) => {
+      const m = { ...item };
+      const path: Track['path'] = [];
+      for (let t = 0; t <= 120; t++) {
+        path.push({ x: m.x, y: m.y });
+        moveItem(world.level, m);
+      }
+      return { size: ITEMS.itemSize, path, kind: item.kind };
+    });
+  }
+
+  /** Where the others' fireballs and spiked balls will fly. */
+  private trackShots(world: World, self: number): Track[] {
+    return world.projectiles
+      .filter((shot) => shot.owner !== self)
+      .map((shot) => {
+        const m: Projectile = { ...shot };
+        const path: Track['path'] = [];
+        for (let t = 0; t <= 90; t++) {
+          path.push({ x: m.x, y: m.y });
+          if (!moveProjectile(world.level, m)) break;
+        }
+        return { size: itemSize(shot.kind), path, kind: shot.kind };
+      });
+  }
+
+  /** Fire, throw or POW now? Only if the shot would hit someone (as far as the bot can tell). */
+  private shouldUse(world: World, me: Player, opponents: Opponent[]): boolean {
+    const level = world.level;
+    const b = me.body;
+    const targets = opponents.filter((o) => o.star <= 0);
+    if (me.item === 'pow') {
+      // Worth it if an opponent is standing on the ground nearby: they get stunned and can be stomped.
+      return targets.some((o) => {
+        const g = o.path[0]!;
+        return g.onGround && Math.hypot(wrapDelta(b.x, g.x, ARENA_W, level.wrapX), wrapDelta(b.y, g.y, ARENA_H, level.wrapY)) < 220;
+      });
+    }
+    const kind = me.item === 'fireball' ? 'fireball' : 'spikedBall';
+    const size = itemSize(kind);
+    const dir = b.facingLeft ? -1 : 1;
+    const cx = b.x + W / 2;
+    const shot: Projectile =
+      kind === 'fireball'
+        ? { id: 0, kind, owner: me.slot, x: cx - size / 2 + dir * (W / 2 + size / 2), y: b.y + 8, vx: dir * ITEMS.fireballSpeed, vy: 0, onGround: false, ticks: 0, rolled: 0 }
+        : { id: 0, kind, owner: me.slot, x: cx - size / 2, y: b.y - size, vx: dir * ITEMS.ballThrowX + b.vx / 2, vy: -ITEMS.ballThrowY, onGround: false, ticks: 0, rolled: 0 };
+    for (let t = 1; t <= 90; t++) {
+      if (!moveProjectile(level, shot)) return false;
+      for (const o of targets) {
+        if (t >= o.path.length || o.invulnerable - t > 0) continue;
+        const g = o.path[t]!;
+        if (boxesTouch(level, g.x, g.y, W, H, shot.x, shot.y, size, size)) return true;
+      }
+    }
+    return false;
   }
 
   /**
@@ -446,19 +584,34 @@ export class Bots {
     return Number.isFinite(best) ? best : LOST;
   }
 
-  /** Detects, during a simulated plan, stomping an opponent or being stomped. */
-  private meetings(me: Player, opponents: Opponent[]): Check {
-    const { wrapX, wrapY } = this.map.level;
+  /**
+   * Detects, during a simulated plan: stomping an opponent or being stomped, touching while someone
+   * is invincible, being hit by a projectile, taking a power-up, hitting an item box.
+   */
+  private meetings(world: World, me: Player, opponents: Opponent[], items: Track[], shots: Track[]): Check {
+    const level = world.level;
+    const { wrapX, wrapY } = level;
     return (b, t) => {
+      const safe = me.invulnerable - t > 0 || me.star - t > 0;
       for (const o of opponents) {
         if (t >= o.path.length) continue;
         const g = o.path[t]!;
         if (Math.abs(wrapDelta(b.x, g.x, ARENA_W, wrapX)) >= W || Math.abs(wrapDelta(b.y, g.y, ARENA_H, wrapY)) >= H) continue;
+        const theyStar = o.star - t > 0;
+        const theySafe = o.invulnerable - t > 0 || theyStar;
+        if (theyStar && !safe) return 'death';
+        if (me.star - t > 0 && !theySafe) return 'kill';
         if (b.vy > 0 && wrapDelta(b.prevY, g.prevY, ARENA_H, wrapY) - H >= -STOMP_TOLERANCE) {
-          if (o.invulnerable - t <= 0) return 'kill';
+          if (!theySafe) return 'kill';
           continue;
         }
-        if (g.vy > 0 && wrapDelta(g.prevY, b.prevY, ARENA_H, wrapY) - H >= -STOMP_TOLERANCE && me.invulnerable - t <= 0) return 'death';
+        if (g.vy > 0 && wrapDelta(g.prevY, b.prevY, ARENA_H, wrapY) - H >= -STOMP_TOLERANCE && !safe) return 'death';
+      }
+      if (!safe) for (const s of shots) if (touchesTrack(level, b, s, t)) return 'death';
+      for (const i of items) if (touchesTrack(level, b, i, t) && this.itemValue(me, i.kind) > 0) return 'pickup';
+      if (b.bumped) {
+        const { col, row } = b.bumped;
+        if (world.boxes.some((box) => box.col === col && box.row === row && box.state === 'idle')) return 'box';
       }
       return null;
     };
@@ -480,32 +633,57 @@ export class Bots {
       if (slot === self || !s || !s.alive) continue;
       const b = { ...s.body };
       const input: Input = { held: s.held & (Button.Left | Button.Right | Button.Jump), jumpPressed: false };
+      const none: Input = { held: 0, jumpPressed: false };
       const path: Ghost[] = [];
       for (let t = 0; t < age + horizon; t++) {
-        if (t >= age) path.push({ x: b.x, y: b.y, prevY: b.prevY, vy: b.vy });
-        stepBody(level, b, input);
+        if (t >= age) path.push({ x: b.x, y: b.y, prevY: b.prevY, vy: b.vy, onGround: b.onGround });
+        stepBody(level, b, s.stunned - t > 0 ? none : input); // stunned: can't move (5.2)
       }
-      path.push({ x: b.x, y: b.y, prevY: b.prevY, vy: b.vy });
-      opponents.push({ slot, path, invulnerable: s.invulnerable - age, lives: s.lives });
+      path.push({ x: b.x, y: b.y, prevY: b.prevY, vy: b.vy, onGround: b.onGround });
+      opponents.push({ slot, path, invulnerable: s.invulnerable - age, star: s.star - age, lives: s.lives });
     }
     return opponents;
   }
 
-  /** The node to head for: below the chosen opponent (nearest, weakest), or a random place if nobody is around. */
-  private chooseGoal(me: Player, bot: BotState, opponents: Opponent[]): number {
+  /**
+   * The node to head for: below the chosen opponent (nearest, weakest), a power-up or an item box
+   * worth the trip, or a random place if nobody is around.
+   */
+  private chooseGoal(world: World, me: Player, bot: BotState, opponents: Opponent[]): number {
     const here = nodeUnder(this.map, me.body);
-    let best: { slot: number; node: number; score: number } | null = null;
+    const time = (node: number) => {
+      const t = travelTime(this.map, here, node);
+      return Number.isFinite(t) ? t : LOST;
+    };
+    let best: { slot: number | null; node: number; score: number } | null = null;
+    const consider = (slot: number | null, node: number, score: number) => {
+      if (node >= 0 && (!best || score < best.score)) best = { slot, node, score };
+    };
     for (const o of opponents) {
-      const node = nodeUnder(this.map, ghostBody(o.path[0]!));
-      const time = travelTime(this.map, here, node);
-      let score = (Number.isFinite(time) ? time : LOST) + 40 * o.lives;
+      if (o.star > 30 && me.star <= 0) continue; // never chase an invincible player
+      let score = time(nodeUnder(this.map, ghostBody(o.path[0]!))) + 40 * o.lives;
       if (o.invulnerable > 30) score += 60;
       if (o.slot === bot.target) score -= 30;
-      if (!best || score < best.score) best = { slot: o.slot, node, score };
+      consider(o.slot, nodeUnder(this.map, ghostBody(o.path[0]!)), score);
     }
-    if (best) {
-      bot.target = best.slot;
-      return best.node;
+    if (me.star <= 60) {
+      for (const item of world.items) {
+        const node = this.nodeBelow(item.x + ITEMS.itemSize / 2, item.y + ITEMS.itemSize - 1);
+        const t = time(node);
+        if (t < ITEMS.itemLifetime - item.ticks) consider(null, node, t + 100 - this.itemValue(me, item.kind));
+      }
+      for (const box of world.boxes) {
+        if (box.state !== 'idle') continue;
+        // Stand under it: the first surface below, at most 3 empty rows down (DESIGN.md 4).
+        const node = this.nodeBelow(box.col * TILE + TILE / 2, (box.row + 1) * TILE);
+        if (node < 0 || this.map.nodes[node]!.row - box.row > 4) continue;
+        consider(null, node, time(node) + 100 - (me.item ? 50 : 200));
+      }
+    }
+    const chosen = best as { slot: number | null; node: number; score: number } | null;
+    if (chosen) {
+      bot.target = chosen.slot;
+      return chosen.node;
     }
     bot.target = null;
     if (this.tick >= bot.wanderUntil || bot.wanderNode === here) {
@@ -513,6 +691,14 @@ export class Bots {
       bot.wanderUntil = this.tick + WANDER_UPDATES;
     }
     return bot.wanderNode;
+  }
+
+  /** The node at or below a point (straight down), or -1. */
+  private nodeBelow(x: number, y: number): number {
+    const b = spawnBody(0, 0);
+    b.x = x - W / 2;
+    b.y = y - H + 1;
+    return nodeUnder(this.map, b);
   }
 
   /** The same jump, a bit off: held too long or too short, turned too early or too late. */
@@ -524,6 +710,19 @@ export class Bots {
       dirFrames: p.dirFrames >= FOREVER ? p.dirFrames : Math.max(0, p.dirFrames + off(8)),
     };
   }
+}
+
+/** Does the body touch a tracked thing at update t? */
+function touchesTrack(level: Level, b: Body, track: Track, t: number): boolean {
+  const p = track.path[t];
+  if (!p) return false;
+  return boxesTouch(level, b.x, b.y, W, H, p.x, p.y, track.size, track.size);
+}
+
+function boxesTouch(level: Level, ax: number, ay: number, aw: number, ah: number, bx: number, by: number, bw: number, bh: number): boolean {
+  const dx = wrapDelta(ax + aw / 2, bx + bw / 2, ARENA_W, level.wrapX);
+  const dy = wrapDelta(ay + ah / 2, by + bh / 2, ARENA_H, level.wrapY);
+  return Math.abs(dx) < (aw + bw) / 2 && Math.abs(dy) < (ah + bh) / 2;
 }
 
 function ghostBody(g: Ghost): Body {

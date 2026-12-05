@@ -2,6 +2,7 @@
 // Panels: P1 top left, P2 top right, P3 bottom left, P4 bottom right. Content keeps the 5% overscan margin.
 
 import type { World } from '../../shared/game.js';
+import type { PowerUp } from '../../shared/items.js';
 import { SLOT_COLORS } from '../common/slots.js';
 import { ARENA_X, ARENA_Y, type Sprites } from './arena.js';
 
@@ -42,6 +43,17 @@ export function drawHud(ctx: CanvasRenderingContext2D, sprites: Sprites, world: 
 
     if (out) font.draw(ctx, 'OUT', x + PANEL.w / 2, y + 40, { scale: 3, align: 'center', shadow: true });
     font.draw(ctx, `KILLS ${p.kills}`, x, y + 122, { shadow: true });
+
+    // The stored power-up with its uses left, then the passive ones that are running (5.2).
+    if (p.item) {
+      sprites.powerUps[p.item].draw(ctx, 0, x - 4, y + 134);
+      if (p.uses > 1) font.draw(ctx, `X${p.uses}`, x + 28, y + 145, { shadow: true });
+    }
+    const passive: PowerUp[] = [];
+    if (p.star > 0) passive.push('star');
+    if (p.shield > 0) passive.push('shield');
+    if (p.state === 'alive' && p.body.airJumps > 0) passive.push('doubleJump');
+    passive.forEach((kind, i) => sprites.powerUps[kind].draw(ctx, 0, x - 4 + i * 30, y + 168));
   }
 }
 

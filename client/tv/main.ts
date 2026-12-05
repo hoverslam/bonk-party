@@ -2,6 +2,7 @@
 
 import { Bots } from '../../shared/bots.js';
 import { addPlayer, createWorld, stepWorld, type World } from '../../shared/game.js';
+import { POWER_UPS, type PowerUp } from '../../shared/items.js';
 import { parseLevel, type LevelData } from '../../shared/level.js';
 import { UPDATES_PER_SECOND, type Input } from '../../shared/physics.js';
 import {
@@ -22,7 +23,7 @@ import {
 } from '../../shared/protocol.js';
 import { Connection } from '../common/socket.js';
 import { drawArena, loadArena, type ArenaGfx, type CharacterSheets, type Sprites } from './arena.js';
-import { loadImage, loadManifest, loadSheet, spriteUrl, type Manifest } from './assets.js';
+import { loadImage, loadManifest, loadSheet, spriteUrl, type Manifest, type Sheet } from './assets.js';
 import { unlockAudio } from './audio.js';
 import { Effects } from './effects.js';
 import { PixelFont } from './font.js';
@@ -224,6 +225,8 @@ function sendState(slot: number): void {
   const p = game?.world.players[slot];
   if (game && p && phoneControls(slot)) {
     st.lives = p.lives;
+    // The stored power-up for the top bar (10.1), with the shots left.
+    if (p.item) st.item = p.uses > 1 ? `${POWER_UPS[p.item].label} ×${p.uses}` : POWER_UPS[p.item].label;
     if (game.resultsUntil) {
       st.phase = 'results';
       const winner = game.world.round.winner;
@@ -344,9 +347,8 @@ function updateGame(g: Game): void {
     if (e.type === 'death') {
       buzz(e.slot, BUZZ_DEATH);
       changed.add(e.slot);
-    } else if (e.type === 'stomp') {
-      buzz(e.killer, BUZZ_KILL);
-    } else if (e.type === 'spawn' || e.type === 'appear') {
+      if (e.killer !== null) buzz(e.killer, BUZZ_KILL);
+    } else if (e.type === 'spawn' || e.type === 'appear' || e.type === 'pickup' || e.type === 'use') {
       changed.add(e.slot);
     }
   }
@@ -359,22 +361,54 @@ function updateGame(g: Game): void {
 
 // --- Main loop -----------------------------------------------------------------------------
 
+/** The look of each power-up (5.2). */
+const POWER_UP_SPRITES: Record<PowerUp, string> = {
+  life: 'fruitCherries',
+  star: 'fruitPineapple',
+  doubleJump: 'fruitKiwi',
+  shield: 'fruitMelon',
+  fireball: 'fruitOrange',
+  spikedBall: 'spikedBall',
+  pow: 'fruitStrawberry',
+};
+
 async function loadSprites(m: Manifest): Promise<Sprites & { background: HTMLImageElement; fps: number }> {
-  const [white, black, background, characters, appearing, disappearing] = await Promise.all([
+  const sheet = (name: string) => loadSheet(m, m.sprites[name]!);
+  const kinds = Object.keys(POWER_UP_SPRITES) as PowerUp[];
+  const [white, black, background, characters, appearing, disappearing, boxIdle, boxHit, boxBreak, collected, powerUpSheets] = await Promise.all([
     loadImage(spriteUrl(m, m.font.white)),
     loadImage(spriteUrl(m, m.font.black)),
     loadImage(spriteUrl(m, m.backgrounds.Green!)),
     Promise.all(
       m.characters.map(async (c): Promise<CharacterSheets> => {
         const a = m.characterAnimations;
-        const [idle, run, jump, fall, hit] = await Promise.all([a.idle, a.run, a.jump, a.fall, a.hit].map((def) => loadSheet(m, def, c.folder)));
-        return { idle: idle!, run: run!, jump: jump!, fall: fall!, hit: hit! };
+        const defs = [a.idle, a.run, a.jump, a.fall, a.doubleJump, a.hit];
+        const [idle, run, jump, fall, doubleJump, hit] = await Promise.all(defs.map((def) => loadSheet(m, def, c.folder)));
+        return { idle: idle!, run: run!, jump: jump!, fall: fall!, doubleJump: doubleJump!, hit: hit! };
       }),
     ),
-    loadSheet(m, m.sprites.appearing!),
-    loadSheet(m, m.sprites.disappearing!),
+    sheet('appearing'),
+    sheet('disappearing'),
+    sheet('boxIdle'),
+    sheet('boxHit'),
+    sheet('boxBreak'),
+    sheet('collected'),
+    Promise.all(kinds.map((k) => sheet(POWER_UP_SPRITES[k]))),
   ]);
-  return { font: new PixelFont(white, black, m.font), background, characters, appearing, disappearing, fps: m.fps };
+  const powerUps = Object.fromEntries(kinds.map((k, i) => [k, powerUpSheets[i]!])) as Record<PowerUp, Sheet>;
+  return {
+    font: new PixelFont(white, black, m.font),
+    background,
+    characters,
+    appearing,
+    disappearing,
+    boxIdle,
+    boxHit,
+    boxBreak,
+    collected,
+    powerUps,
+    fps: m.fps,
+  };
 }
 
 const STEP_MS = 1000 / UPDATES_PER_SECOND;
