@@ -67,6 +67,7 @@ function handleMessage(msg: ServerMsg): void {
       break;
     case 'st':
       $('host-badge').hidden = !msg.isHost;
+      $('start-button').hidden = !(msg.isHost && msg.phase === 'lobby');
       $('phase').textContent = msg.phase === 'lobby' && msg.isHost ? "You're the host" : (PHASE_TEXT[msg.phase] ?? '');
       break;
     case 'buzz':
@@ -246,7 +247,11 @@ function releaseAll(): void {
   updateButtons();
 }
 
+/** Real buttons in the top bar (Start) work as normal buttons, not as game buttons. */
+const isUiButton = (target: EventTarget | null) => target instanceof Element && target.closest('button') !== null;
+
 pad.addEventListener('pointerdown', (e) => {
+  if (isUiButton(e.target)) return;
   e.preventDefault();
   pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
   updateButtons();
@@ -263,7 +268,14 @@ for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'] as const
   });
 }
 // iOS: stop long presses from selecting text or showing the magnifier.
-pad.addEventListener('touchstart', (e) => e.preventDefault(), { passive: false });
+pad.addEventListener(
+  'touchstart',
+  (e) => {
+    if (!isUiButton(e.target)) e.preventDefault();
+  },
+  { passive: false },
+);
+$('start-button').addEventListener('click', () => conn.send({ t: 'start' }));
 pad.addEventListener('contextmenu', (e) => e.preventDefault());
 window.addEventListener('blur', releaseAll);
 
