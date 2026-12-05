@@ -39,6 +39,8 @@ export const RULES = {
   deathBounce: 7,
   /** Time between the last deciding death and the round results. */
   roundEndTicks: 1.5 * SECOND,
+  /** "3, 2, 1, Go!" before a round: one second each (3.1). */
+  countdownTicks: 3 * SECOND,
 };
 
 export type PlayerState = 'appearing' | 'alive' | 'dead' | 'vanishing' | 'ghost';
@@ -86,11 +88,16 @@ export type GameEvent =
   | { type: 'use'; slot: number; kind: ActiveItem }
   | { type: 'stun'; slot: number; by: number }
   | { type: 'shieldBreak'; slot: number }
-  | { type: 'doubleJump'; slot: number };
+  | { type: 'jump'; slot: number }
+  | { type: 'doubleJump'; slot: number }
+  /** Round start: 3, 2, 1, then 0 for Go (3.1). */
+  | { type: 'countdown'; n: number };
 
 export interface Round {
-  /** 'ending': the round is decided and results follow shortly. */
-  phase: 'playing' | 'ending' | 'over';
+  /** 'countdown': players are frozen until Go; 'ending': the round is decided and results follow shortly. */
+  phase: 'countdown' | 'playing' | 'ending' | 'over';
+  /** Updates left until Go. */
+  countdown: number;
   /** Winner's slot; null for a draw (or while playing). */
   winner: number | null;
   endTicks: number;
@@ -120,6 +127,8 @@ export interface WorldOptions {
   random?: () => number;
   /** Power-ups setting (5.1): box respawn time in updates, or null for Off. */
   boxRespawnTicks?: number | null;
+  /** Updates of "3, 2, 1" before the round starts (RULES.countdownTicks); 0 starts right away. */
+  countdown?: number;
 }
 
 export function createWorld(source: Level, opts: WorldOptions = {}): World {
@@ -134,7 +143,7 @@ export function createWorld(source: Level, opts: WorldOptions = {}): World {
     tick: 0,
     random: opts.random ?? Math.random,
     events: [],
-    round: { phase: 'playing', winner: null, endTicks: 0 },
+    round: { phase: opts.countdown ? 'countdown' : 'playing', countdown: opts.countdown ?? 0, winner: null, endTicks: 0 },
     lives: opts.lives ?? RULES.lives,
     boxes: boxRespawnTicks === null ? [] : boxes,
     items: [],
@@ -185,6 +194,8 @@ export function stepWorld(world: World, inputs: Input[]): void {
   world.tick++;
   world.events = [];
   const none: Input = { held: 0, jumpPressed: false };
+  const counting = world.round.phase === 'countdown';
+  if (counting) countDown(world);
 
   for (const p of playersOf(world)) {
     p.stateTicks++;
@@ -197,9 +208,15 @@ export function stepWorld(world: World, inputs: Input[]): void {
         }
         break;
       case 'alive': {
+        if (counting) {
+          // Frozen until Go (3.1). The spawn protection runs out meanwhile: nobody can move anyway.
+          if (p.invulnerable > 0) p.invulnerable--;
+          break;
+        }
         // Stunned by a POW: no moving, no jumping (5.2).
         const input = p.stunned > 0 ? none : (inputs[p.slot] ?? none);
         stepBody(world.level, p.body, input);
+        if (p.body.jumped) world.events.push({ type: 'jump', slot: p.slot });
         if (p.body.spin === DOUBLE_JUMP_SPIN) world.events.push({ type: 'doubleJump', slot: p.slot });
         if (p.invulnerable > 0) p.invulnerable--;
         if (p.star > 0) p.star--;
@@ -226,11 +243,23 @@ export function stepWorld(world: World, inputs: Input[]): void {
     }
   }
 
+  if (counting) return;
   updateBoxes(world);
   updateItems(world);
   updateProjectiles(world);
   touchPlayers(world, inputs);
   updateRound(world);
+}
+
+/** "3, 2, 1" a second apart, then "Go!" and the round starts. */
+function countDown(world: World): void {
+  const round = world.round;
+  if (round.countdown % SECOND === 0 && round.countdown > 0) world.events.push({ type: 'countdown', n: round.countdown / SECOND });
+  round.countdown--;
+  if (round.countdown <= 0) {
+    round.phase = 'playing';
+    world.events.push({ type: 'countdown', n: 0 });
+  }
 }
 
 // --- Item boxes and power-ups (5) ---------------------------------------------------------------

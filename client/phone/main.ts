@@ -83,6 +83,7 @@ function handleMessage(msg: ServerMsg): void {
 
 const PHASE_TEXT: Partial<Record<Phase, string>> = {
   lobby: 'Waiting for host…',
+  countdown: 'Get ready…',
   paused: 'Paused by host',
   out: "You're out — watch the TV",
 };

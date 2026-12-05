@@ -1,7 +1,8 @@
 // TV page: creates the room, shows the start and lobby screens, and runs the game.
 
 import { Bots } from '../../shared/bots.js';
-import { addPlayer, createWorld, stepWorld, type World } from '../../shared/game.js';
+import { RULES, addPlayer, createWorld, stepWorld, type GameEvent, type World } from '../../shared/game.js';
+import { DEFAULT_STREAKS, Streaks, type StreakConfig } from '../../shared/streaks.js';
 import { POWER_UPS, type PowerUp } from '../../shared/items.js';
 import { parseLevel, type LevelData } from '../../shared/level.js';
 import { UPDATES_PER_SECOND, type Input } from '../../shared/physics.js';
@@ -24,7 +25,8 @@ import {
 import { Connection } from '../common/socket.js';
 import { drawArena, loadArena, type ArenaGfx, type CharacterSheets, type Sprites } from './arena.js';
 import { loadImage, loadManifest, loadSheet, spriteUrl, type Manifest, type Sheet } from './assets.js';
-import { unlockAudio } from './audio.js';
+import { Announcer } from './announcer.js';
+import { Audio } from './audio.js';
 import { Effects } from './effects.js';
 import { PixelFont } from './font.js';
 import { drawHud, drawResults } from './hud.js';
@@ -75,6 +77,7 @@ interface Game {
   bots: Bots | null;
   /** performance.now() when the results screen ends; 0 while playing. */
   resultsUntil: number;
+  streaks: Streaks;
 }
 
 let game: Game | null = null;
@@ -84,6 +87,9 @@ inputs.onKeyboardPlayer = () => {
   if (state.screen === 'lobby') sendStates(); // a keyboard player counts for Start
 };
 const effects = new Effects();
+const audio = new Audio();
+let streakConfig: StreakConfig = DEFAULT_STREAKS;
+const announcer = new Announcer(audio, (slot) => displayName(slot));
 
 /** For browser tests (DESIGN.md 15): look at the running game from the outside. */
 (window as unknown as { stompWar: object }).stompWar = {
@@ -93,6 +99,7 @@ const effects = new Effects();
   get screen() {
     return state.screen;
   },
+  audio,
 };
 
 // --- Connection --------------------------------------------------------------------------
@@ -170,6 +177,9 @@ function onCreated(msg: CreatedMsg): void {
 function onPlayer(msg: PlayerMsg): void {
   const slot = state.slots[msg.slot];
   if (!slot) return;
+  // Joins and leaves get a sound on the TV (9.1).
+  if (slot.name === null && msg.name !== null) audio.play('playerJoins');
+  else if (slot.name !== null && msg.name === null) audio.play('playerLeaves');
   slot.name = msg.name;
   slot.connected = msg.connected;
   slot.host = msg.host;
@@ -185,6 +195,7 @@ function onPlayer(msg: PlayerMsg): void {
 function onSettings(msg: SettingsMsg): void {
   if (state.screen !== 'lobby') return;
   if (msg.cpuPlayers === 'fill' || msg.cpuPlayers === 'off') state.settings.cpuPlayers = msg.cpuPlayers;
+  audio.play('settingChanged');
   sendStates();
 }
 
@@ -214,6 +225,12 @@ function names(): string[] {
   return state.slots.map((_, slot) => (game?.cpu[slot] ? 'CPU' : (game?.owners[slot] ?? `P${slot + 1}`)));
 }
 
+/** A player's name for the arena: bots are all CPU, so they get their slot too ("P2 CPU"). */
+function displayName(slot: number): string {
+  const name = names()[slot] ?? '';
+  return name === 'CPU' ? `P${slot + 1} CPU` : name;
+}
+
 function sendState(slot: number): void {
   const info = state.slots[slot];
   if (!info || info.name === null) return;
@@ -236,6 +253,8 @@ function sendState(slot: number): void {
         deaths: p.deaths,
         bestStreak: p.bestStreak,
       };
+    } else if (game.world.round.phase === 'countdown') {
+      st.phase = 'countdown';
     } else {
       st.phase = p.lives === 0 ? 'out' : 'play';
       st.dead = p.state === 'dead' || (p.state === 'appearing' && p.deaths > 0);
@@ -265,7 +284,7 @@ function updateOverlay(): void {
 /** Start screen: one OK press unlocks sound and goes fullscreen (9.3, 13.5). */
 function pressOk(): void {
   if (state.screen !== 'start') return;
-  unlockAudio();
+  audio.unlock();
   document.documentElement.requestFullscreen?.().catch(() => {});
   setScreen('lobby');
 }
@@ -281,7 +300,7 @@ async function startGame(): Promise<void> {
     const level = parseLevel((await res.json()) as LevelData);
     const arena = await loadArena(manifest, level);
     if (state.screen !== 'lobby') return;
-    const world = createWorld(level);
+    const world = createWorld(level, { countdown: RULES.countdownTicks });
     const humans = humanSlots();
     const owners: (string | null)[] = [];
     const cpu: boolean[] = [];
@@ -295,8 +314,10 @@ async function startGame(): Promise<void> {
     const cpuSlots = cpu.flatMap((isCpu, slot) => (isCpu ? [slot] : []));
     const bots = cpuSlots.length > 0 ? new Bots(level, cpuSlots, 'normal') : null;
     effects.reset();
-    game = { world, arena, owners, abandoned: owners.map(() => false), cpu, bots, resultsUntil: 0 };
+    announcer.reset();
+    game = { world, arena, owners, abandoned: owners.map(() => false), cpu, bots, resultsUntil: 0, streaks: new Streaks(streakConfig) };
     setScreen('game');
+    audio.music(level.data.music); // the level's track starts with the countdown (9.2)
   } catch (err) {
     showError(err);
   } finally {
@@ -306,7 +327,11 @@ async function startGame(): Promise<void> {
 
 function setScreen(screen: typeof state.screen): void {
   state.screen = screen;
-  if (screen !== 'game') game = null;
+  if (screen !== 'game') {
+    game = null;
+    announcer.reset();
+  }
+  if (screen === 'lobby') audio.music('lobby');
   updateOverlay();
   sendStates();
 }
@@ -340,6 +365,9 @@ function updateGame(g: Game): void {
   g.bots?.update(world, frame);
   stepWorld(world, frame);
   effects.update(world);
+  for (const e of world.events) playSound(e);
+  announcer.add(g.streaks.update(world));
+  if (world.events.some((e) => e.type === 'roundOver')) audio.fadeOutMusic(); // under the whistle and fanfare (9.2)
 
   // Tell the phones what happened to them (10.1): vibrate, lives, dead or out.
   const changed = new Set<number>();
@@ -350,6 +378,8 @@ function updateGame(g: Game): void {
       if (e.killer !== null) buzz(e.killer, BUZZ_KILL);
     } else if (e.type === 'spawn' || e.type === 'appear' || e.type === 'pickup' || e.type === 'use') {
       changed.add(e.slot);
+    } else if (e.type === 'countdown' && (e.n === 3 || e.n === 0)) {
+      for (let slot = 0; slot < SLOT_COUNT; slot++) changed.add(slot);
     }
   }
   if (world.round.phase === 'over' && !g.resultsUntil) {
@@ -357,6 +387,45 @@ function updateGame(g: Game): void {
     for (let slot = 0; slot < SLOT_COUNT; slot++) changed.add(slot);
   }
   for (const slot of changed) sendState(slot);
+}
+
+/** The sound effect for a game event (9.1). */
+function playSound(e: GameEvent): void {
+  switch (e.type) {
+    case 'jump':
+    case 'doubleJump':
+    case 'stomp':
+    case 'boxHit':
+      audio.play(e.type);
+      break;
+    case 'bounce':
+      audio.play('stomp');
+      break;
+    case 'death':
+      audio.play(e.final ? 'outOfLives' : 'death');
+      break;
+    case 'appear':
+      audio.play('spawn');
+      break;
+    case 'boxBreak':
+      audio.play('powerupAppears');
+      break;
+    case 'pickup':
+      audio.play(e.kind === 'life' ? 'extraLife' : e.kind === 'star' ? 'invincibility' : 'powerupCollected');
+      break;
+    case 'use':
+      audio.play(e.kind === 'spikedBall' ? 'throw' : e.kind);
+      break;
+    case 'stun':
+      audio.play('stunned');
+      break;
+    case 'shieldBreak':
+      audio.play('shieldBreaks');
+      break;
+    case 'roundOver':
+      audio.play('roundOver');
+      break;
+  }
 }
 
 // --- Main loop -----------------------------------------------------------------------------
@@ -416,6 +485,9 @@ const STEP_MS = 1000 / UPDATES_PER_SECOND;
 async function main(): Promise<void> {
   conn.start();
   manifest = await loadManifest();
+  audio.music('title'); // only heard where the browser allows sound before the OK press (9.3)
+  void audio.load();
+  void loadStreaks().then((config) => (streakConfig = config));
   const sprites = await loadSprites(manifest);
   const lobbyGfx = { font: sprites.font, background: sprites.background, characters: sprites.characters, fps: sprites.fps };
   const start = performance.now();
@@ -439,6 +511,8 @@ async function main(): Promise<void> {
       }
       drawArena(ctx, g.arena, sprites, g.world, effects, g.resultsUntil ? 1 : pending / STEP_MS, time);
       drawHud(ctx, sprites, g.world, names());
+      announcer.update(now / 1000);
+      if (!g.resultsUntil) announcer.draw(ctx, sprites.font, now / 1000);
       if (g.resultsUntil) drawResults(ctx, sprites, g.world, names());
     } else {
       pending = 0;
@@ -456,6 +530,18 @@ async function main(): Promise<void> {
     requestAnimationFrame(frame);
   };
   requestAnimationFrame(frame);
+}
+
+/** assets/announcer/streaks.json, or the built-in thresholds if it is missing or broken (8.1). */
+async function loadStreaks(): Promise<StreakConfig> {
+  try {
+    const res = await fetch('/assets/announcer/streaks.json');
+    if (!res.ok) return DEFAULT_STREAKS;
+    const config = (await res.json()) as Partial<StreakConfig>;
+    return { ...DEFAULT_STREAKS, ...config };
+  } catch {
+    return DEFAULT_STREAKS;
+  }
 }
 
 function showError(err: unknown): void {

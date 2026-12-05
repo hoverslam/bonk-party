@@ -1,0 +1,16 @@
+{
+  "multiKillSeconds": 4,
+  "multiKill": [
+    { "count": 2, "event": "double_kill" },
+    { "count": 3, "event": "multi_kill" },
+    { "count": 4, "event": "ultra_kill" },
+    { "count": 5, "event": "monster_kill", "orMore": true }
+  ],
+  "spree": [
+    { "count": 3, "event": "killing_spree" },
+    { "count": 5, "event": "rampage" },
+    { "count": 7, "event": "dominating" },
+    { "count": 9, "event": "unstoppable" },
+    { "count": 11, "event": "godlike", "orMore": true }
+  ]
+}

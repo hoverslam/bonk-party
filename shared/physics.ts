@@ -64,6 +64,8 @@ export interface Body {
   airJumpsLeft: number;
   /** Updates left of the Double Jump animation. */
   spin: number;
+  /** Jumped off the ground during the last update (for the jump sound). */
+  jumped: boolean;
   /** The tile the head hit during the last update (item boxes are hit from below, 5.1), or null. */
   bumped: { col: number; row: number } | null;
 }
@@ -100,6 +102,7 @@ export function spawnBody(col: number, row: number, facingLeft = false): Body {
     airJumps: 0,
     airJumpsLeft: 0,
     spin: 0,
+    jumped: false,
     bumped: null,
   };
 }
@@ -110,6 +113,7 @@ export function stepBody(level: Level, b: Body, input: Input): void {
   b.prevX = b.x;
   b.prevY = b.y;
   if (b.spin > 0) b.spin--;
+  b.jumped = false;
   const left = (input.held & Button.Left) !== 0;
   const right = (input.held & Button.Right) !== 0;
   const dir = left === right ? 0 : left ? -1 : 1;
@@ -139,6 +143,7 @@ export function stepBody(level: Level, b: Body, input: Input): void {
     } else {
       b.vy = -P.jumpSpeed;
       b.jumping = true;
+      b.jumped = true;
     }
     b.onGround = false;
   } else if (b.jumpBuffer > 0) {
