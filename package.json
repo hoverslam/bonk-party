@@ -1,0 +1,21 @@
+{
+  "name": "stomp-war",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Up to four players stomp on each other's heads. TV runs the game, phones are the controllers.",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "clean": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\"",
+    "build": "npm run clean && tsc -p tsconfig.json && tsc -p client/tsconfig.json && node scripts/copy-static.mjs",
+    "start": "node dist/server/main.js",
+    "dev": "npm run build && npm start",
+    "test": "npm run build && node --test \"dist/tests/**/*.test.js\""
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.7",
+    "typescript": "^7.0.2"
+  }
+}

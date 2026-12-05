@@ -1,0 +1,13 @@
+{
+  // Browser code: TV page, phone page and the shared game logic they import.
+  // Output mirrors the source tree under dist/, so relative imports between
+  // client/ and shared/ keep working when served as plain ES modules.
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "types": [],
+    "rootDir": "..",
+    "outDir": "../dist"
+  },
+  "include": ["./**/*.ts", "../shared/**/*.ts"]
+}

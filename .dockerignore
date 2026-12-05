@@ -1,0 +1,11 @@
+.git
+.gitignore
+.dockerignore
+Dockerfile
+node_modules
+dist
+docs
+tests
+test-results
+playwright-report
+*.md

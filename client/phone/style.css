@@ -1,0 +1,260 @@
+:root {
+  --slot: #63c74d;
+  --bg: #211f30;
+  --fg: #f4f4f4;
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  -webkit-text-size-adjust: 100%;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+.screen {
+  position: fixed;
+  inset: 0;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+
+/* --- Join --------------------------------------------------------------------- */
+
+#join {
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+}
+
+#join h1 {
+  margin: 0;
+  font-size: 28px;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+}
+
+#join-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: min(340px, 90vw);
+}
+
+#join-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 14px;
+  opacity: 0.85;
+}
+
+#join-form input {
+  font: inherit;
+  font-size: 22px;
+  padding: 10px 12px;
+  border: 2px solid #555;
+  border-radius: 8px;
+  background: #15141f;
+  color: var(--fg);
+  text-transform: uppercase;
+  letter-spacing: 2px;
+}
+
+#join-form input:focus {
+  outline: none;
+  border-color: var(--slot);
+}
+
+#join-form button,
+#message button {
+  font: inherit;
+  font-size: 20px;
+  font-weight: 700;
+  padding: 12px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--slot);
+  color: #111;
+}
+
+#join-error {
+  min-height: 1.4em;
+  margin: 0;
+  color: #ff8a80;
+  font-size: 15px;
+}
+
+/* --- Controller --------------------------------------------------------------- */
+
+#pad {
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  overflow: hidden;
+}
+
+#bar {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  height: 44px;
+  padding: 0 16px;
+  border-bottom: 3px solid var(--slot);
+  font-size: 15px;
+  white-space: nowrap;
+}
+
+#me {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+#avatar {
+  width: 32px;
+  height: 32px;
+  background-repeat: no-repeat;
+  background-position: 0 0;
+  image-rendering: pixelated;
+}
+
+#slot-label {
+  color: var(--slot);
+}
+
+#host-badge {
+  padding: 2px 8px;
+  border-radius: 4px;
+  background: var(--slot);
+  color: #111;
+  font-weight: 700;
+  font-size: 13px;
+  text-transform: uppercase;
+}
+
+#phase {
+  flex: 1;
+  opacity: 0.75;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#lag {
+  opacity: 0.6;
+  font-variant-numeric: tabular-nums;
+}
+
+#buttons {
+  position: absolute;
+  inset: 47px 0 0 0;
+}
+
+.btn {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  border: 3px solid rgba(255, 255, 255, 0.35);
+  background: rgba(255, 255, 255, 0.08);
+  font-size: 9vmin;
+  font-weight: 700;
+  line-height: 1;
+  transition: background 40ms;
+}
+
+.btn small {
+  font-size: 3.2vmin;
+  font-weight: 600;
+  opacity: 0.8;
+  text-transform: uppercase;
+}
+
+.btn.pressed {
+  background: var(--slot);
+  border-color: var(--slot);
+  color: #111;
+}
+
+.dpad {
+  width: 24vmin;
+  height: 24vmin;
+  border-radius: 22%;
+}
+
+#btn-left {
+  left: calc(5vw + env(safe-area-inset-left));
+  bottom: 32vmin;
+}
+
+#btn-right {
+  left: calc(5vw + 28vmin + env(safe-area-inset-left));
+  bottom: 32vmin;
+}
+
+#btn-down {
+  left: calc(5vw + 14vmin + env(safe-area-inset-left));
+  bottom: 5vmin;
+}
+
+#btn-a {
+  right: calc(5vw + env(safe-area-inset-right));
+  bottom: 16vmin;
+  width: 32vmin;
+  height: 32vmin;
+}
+
+#btn-b {
+  right: calc(5vw + 37vmin + env(safe-area-inset-right));
+  bottom: 8vmin;
+  width: 25vmin;
+  height: 25vmin;
+}
+
+/* --- Messages and portrait warning ---------------------------------------------- */
+
+#message {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  padding: 24px;
+  background: rgba(20, 19, 31, 0.92);
+  text-align: center;
+  font-size: 20px;
+}
+
+#rotate {
+  display: none;
+}
+
+@media (orientation: portrait) {
+  body.playing #rotate {
+    position: fixed;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--bg);
+    font-size: 22px;
+  }
+}

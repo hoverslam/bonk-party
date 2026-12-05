@@ -1,0 +1,141 @@
+// TV start and lobby screens (DESIGN.md 11.3), drawn on the 960x540 canvas.
+// Everything important stays inside the 5% overscan margin (48 x 27 px).
+
+import { Button } from '../../shared/protocol.js';
+import { SLOT_COLORS } from '../common/slots.js';
+import type { Sheet } from './assets.js';
+import type { PixelFont } from './font.js';
+import { HEIGHT, WIDTH } from './stage.js';
+
+export interface Gfx {
+  font: PixelFont;
+  background: HTMLImageElement;
+  /** Per slot: the character's animations. */
+  characters: { idle: Sheet; run: Sheet; jump: Sheet }[];
+  fps: number;
+}
+
+export interface SlotView {
+  /** null: nobody has joined this slot. */
+  name: string | null;
+  connected: boolean;
+  host: boolean;
+  buttons: number;
+  facingLeft: boolean;
+}
+
+export interface LobbyView {
+  code: string;
+  qr: HTMLCanvasElement | null;
+  slots: SlotView[];
+}
+
+/** Tiled background, scrolling slowly diagonally. */
+export function drawBackground(ctx: CanvasRenderingContext2D, img: HTMLImageElement, time: number): void {
+  const size = img.width;
+  const offset = Math.floor((time * 16) % size);
+  for (let y = -size; y < HEIGHT + size; y += size) {
+    for (let x = -size; x < WIDTH + size; x += size) ctx.drawImage(img, x + offset, y + offset);
+  }
+}
+
+export function drawStart(ctx: CanvasRenderingContext2D, gfx: Gfx, time: number): void {
+  drawBackground(ctx, gfx.background, time);
+  gfx.font.draw(ctx, 'STOMP WAR', WIDTH / 2, 140, { scale: 8, align: 'center', shadow: true });
+  // Four characters running in place under the title.
+  gfx.characters.forEach((c, i) => c.run.draw(ctx, time * gfx.fps + i * 3, WIDTH / 2 - 200 + i * 100, 250, 3, i >= 2));
+  if (Math.floor(time * 2) % 2 === 0) {
+    gfx.font.draw(ctx, 'PRESS OK TO START', WIDTH / 2, 400, { scale: 3, align: 'center', shadow: true });
+  }
+}
+
+// Layout of the lobby screen.
+const QR_BOX = { x: 60, y: 100, size: 256 };
+const CARD = { w: 262, h: 178, x: [360, 638], y: [100, 294] };
+
+export function drawLobby(ctx: CanvasRenderingContext2D, gfx: Gfx, view: LobbyView, time: number): void {
+  const { font } = gfx;
+  drawBackground(ctx, gfx.background, time);
+  font.draw(ctx, 'STOMP WAR', WIDTH / 2, 36, { scale: 4, align: 'center', shadow: true });
+
+  // QR code on a white card, at the largest whole number of pixels per module.
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(QR_BOX.x, QR_BOX.y, QR_BOX.size, QR_BOX.size);
+  if (view.qr) {
+    const scale = Math.floor(QR_BOX.size / view.qr.width);
+    const size = view.qr.width * scale;
+    const offset = Math.floor((QR_BOX.size - size) / 2);
+    ctx.drawImage(view.qr, QR_BOX.x + offset, QR_BOX.y + offset, size, size);
+  }
+  // The join URL goes under the QR code as HTML (#join-url), the pixel font has no '/'.
+  const cx = QR_BOX.x + QR_BOX.size / 2;
+  font.draw(ctx, 'ROOM CODE', cx, 396, { scale: 2, align: 'center', shadow: true });
+  font.draw(ctx, view.code || '----', cx, 424, { scale: 5, align: 'center', shadow: true });
+
+  view.slots.forEach((slot, i) => drawSlot(ctx, gfx, slot, i, CARD.x[i % 2]!, CARD.y[i >> 1]!, time));
+}
+
+function drawSlot(ctx: CanvasRenderingContext2D, gfx: Gfx, slot: SlotView, i: number, x: number, y: number, time: number): void {
+  const { font } = gfx;
+  const color = SLOT_COLORS[i]!;
+  const joined = slot.name !== null;
+
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.5)';
+  ctx.fillRect(x, y, CARD.w, CARD.h);
+  ctx.fillStyle = color;
+  ctx.fillRect(x, y, CARD.w, 24);
+  font.draw(ctx, `P${i + 1}`, x + 6, y + 2, { scale: 2, shadow: true });
+  if (slot.host) font.draw(ctx, 'HOST', x + CARD.w - 6, y + 2, { scale: 2, align: 'right', shadow: true });
+
+  font.draw(ctx, joined ? slot.name! : 'CPU', x + CARD.w / 2, y + 32, { scale: 2, align: 'center', shadow: true });
+
+  // The character reacts to the phone's buttons: run while left or right is held, jump pose while jump is held.
+  const anim = gfx.characters[i]!;
+  const left = (slot.buttons & Button.Left) !== 0;
+  const right = (slot.buttons & Button.Right) !== 0;
+  const sheet = slot.buttons & Button.Jump ? anim.jump : left !== right ? anim.run : anim.idle;
+  const frame = joined ? time * gfx.fps : 0;
+  ctx.globalAlpha = joined && slot.connected ? 1 : 0.35;
+  sheet.draw(ctx, frame, x + CARD.w / 2 - 48, y + 54, 3, slot.facingLeft);
+  ctx.globalAlpha = 1;
+
+  const bottom = y + CARD.h - 22;
+  if (!joined) {
+    font.draw(ctx, 'SCAN TO JOIN', x + CARD.w / 2, bottom + 4, { align: 'center', shadow: true });
+  } else if (!slot.connected) {
+    font.draw(ctx, 'RECONNECTING', x + CARD.w / 2, bottom + 4, { align: 'center', shadow: true });
+  } else {
+    drawButtons(ctx, font, slot.buttons, color, x + CARD.w / 2, bottom);
+  }
+}
+
+/** A row of five keys that light up while the phone holds them. */
+function drawButtons(ctx: CanvasRenderingContext2D, font: PixelFont, buttons: number, color: string, cx: number, y: number): void {
+  const keys = [Button.Left, Button.Right, Button.Down, Button.Jump, Button.Action];
+  const w = 26;
+  const h = 18;
+  const gap = 6;
+  let x = Math.round(cx - (keys.length * w + (keys.length - 1) * gap) / 2);
+  for (const key of keys) {
+    const down = (buttons & key) !== 0;
+    ctx.fillStyle = down ? color : 'rgba(255, 255, 255, 0.18)';
+    ctx.fillRect(x, y, w, h);
+    ctx.fillStyle = '#fff';
+    const mx = x + w / 2;
+    const my = y + h / 2;
+    if (key === Button.Left) triangle(ctx, mx + 4, my - 5, mx + 4, my + 5, mx - 4, my);
+    else if (key === Button.Right) triangle(ctx, mx - 4, my - 5, mx - 4, my + 5, mx + 4, my);
+    else if (key === Button.Down) triangle(ctx, mx - 5, my - 4, mx + 5, my - 4, mx, my + 4);
+    else font.draw(ctx, key === Button.Jump ? 'A' : 'B', mx, y + 4, { align: 'center' });
+    x += w + gap;
+  }
+}
+
+function triangle(ctx: CanvasRenderingContext2D, x1: number, y1: number, x2: number, y2: number, x3: number, y3: number): void {
+  ctx.beginPath();
+  ctx.moveTo(x1, y1);
+  ctx.lineTo(x2, y2);
+  ctx.lineTo(x3, y3);
+  ctx.closePath();
+  ctx.fill();
+}
