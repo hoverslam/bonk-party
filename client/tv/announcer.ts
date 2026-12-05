@@ -4,7 +4,9 @@
 import { priority, type Announcement } from '../../shared/streaks.js';
 import { ARENA_X, ARENA_Y } from './arena.js';
 import type { Audio } from './audio.js';
+import { SLOT_COLORS } from '../common/slots.js';
 import type { PixelFont } from './font.js';
+import { THEME, lineStyle } from './theme.js';
 
 /** How long a line stays on screen at least (seconds); countdown numbers exactly one second. */
 const MIN_TEXT_S = 1.3;
@@ -15,6 +17,8 @@ interface Current {
   text: string;
   /** A smaller line under the text: who the streak belongs to. */
   sub: string;
+  /** The slot color of the player the line is about; null for lines about nobody (countdown, GO). */
+  color: string | null;
   big: boolean;
   start: number;
   until: number;
@@ -86,10 +90,14 @@ export class Announcer {
     // Pops in: one size bigger for the first tenth of a second.
     const pop = now - c.start < 0.1 ? 1 : 0;
     if (c.big) {
-      font.draw(ctx, c.text, cx, ARENA_Y + 190 - pop * 10, { scale: 8 + pop * 2, align: 'center', shadow: true });
+      font.draw(ctx, c.text, cx, ARENA_Y + 190 - pop * 10, { scale: 8 + pop * 2, align: 'center', split: true, glow: THEME.accent });
     } else {
-      font.draw(ctx, c.text, cx, ARENA_Y + 120 - pop * 5, { scale: 3 + pop, align: 'center', shadow: true });
-      if (c.sub) font.draw(ctx, c.sub, cx, ARENA_Y + 156, { scale: 2, align: 'center', shadow: true });
+      // A line about a player is all in their slot color, the name under it too; others white and silver (11.6).
+      // Scale 4 where it fits the arena; long lines ("ANNA WINS THE ROUND") at 3.
+      const scale = font.width(c.text, 5) <= 620 ? 4 : 3;
+      const grow = font.width(c.text, scale + 1) <= 620 ? pop : 0;
+      font.draw(ctx, c.text, cx, ARENA_Y + 120 - grow * 5, { scale: scale + grow, align: 'center', ...lineStyle(c.color) });
+      if (c.sub) font.draw(ctx, c.sub, cx, ARENA_Y + 168, { scale: 2, align: 'center', color: c.color ?? THEME.accent, glow: c.color ?? THEME.accent });
     }
   }
 
@@ -107,6 +115,7 @@ export class Announcer {
       sub = '';
     }
     const shown = countdown ? COUNTDOWN_S : a.event === 'go' ? GO_S : Math.max(MIN_TEXT_S, length);
-    this.current = { text, sub, big, start: now, until: now + shown };
+    const color = a.slot !== null && !big ? (SLOT_COLORS[a.slot] ?? null) : null;
+    this.current = { text, sub, color, big, start: now, until: now + shown };
   }
 }

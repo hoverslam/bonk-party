@@ -11,6 +11,7 @@ import { loadImage, loadSheet, spriteUrl, type Manifest, type Sheet } from './as
 import { ITEM_BLINK_FROM, RING_LIFETIME, type Effects } from './effects.js';
 import type { PixelFont } from './font.js';
 import { drawBackground } from './screens.js';
+import { THEME, darkBackground, rgba, withGlow } from './theme.js';
 
 /** Where the 640 x 480 arena sits on the 960 x 540 canvas. */
 export const ARENA_X = 160;
@@ -75,7 +76,7 @@ function renderTiles(manifest: Manifest, level: Level, terrain: HTMLImageElement
       for (let k = 0; k <= steps; k++) {
         const x = a.x + ((b.x - a.x) * k) / Math.max(1, steps);
         const y = a.y + ((b.y - a.y) * k) / Math.max(1, steps);
-        chain.draw(ctx, 0, Math.round(x - chain.w / 2), Math.round(y - chain.h / 2));
+        withGlow(ctx, rgba(THEME.accent, 0.5), 4, () => chain.draw(ctx, 0, Math.round(x - chain.w / 2), Math.round(y - chain.h / 2)));
       }
     }
   }
@@ -100,15 +101,20 @@ function renderTiles(manifest: Manifest, level: Level, terrain: HTMLImageElement
           }
         }
       } else if (tile === Tile.OneWay) {
+        // One-way platforms and spikes get a faint silver glow (11.6).
         const h = manifest.terrain.platformHeight;
         const left = platform(c - 1, r) ? 1 : 0;
         const right = platform(c + 1, r) ? 1 : 2;
-        ctx.drawImage(terrain, (strip.col + left) * cell, strip.row * cell, cell, h, x, y, cell, h);
-        ctx.drawImage(terrain, (strip.col + right) * cell, strip.row * cell, cell, h, x + cell, y, cell, h);
+        withGlow(ctx, rgba(THEME.accent, 0.8), 6, () => {
+          ctx.drawImage(terrain, (strip.col + left) * cell, strip.row * cell, cell, h, x, y, cell, h);
+          ctx.drawImage(terrain, (strip.col + right) * cell, strip.row * cell, cell, h, x + cell, y, cell, h);
+        });
       } else if (tile === Tile.Spikes) {
         // Two spike sprites side by side on the tile's floor.
-        spikes.draw(ctx, 0, x, y + TILE - spikes.h);
-        spikes.draw(ctx, 0, x + 16, y + TILE - spikes.h);
+        withGlow(ctx, rgba(THEME.accent, 0.6), 6, () => {
+          spikes.draw(ctx, 0, x, y + TILE - spikes.h);
+          spikes.draw(ctx, 0, x + 16, y + TILE - spikes.h);
+        });
       }
     }
   }
@@ -120,16 +126,19 @@ function renderTiles(manifest: Manifest, level: Level, terrain: HTMLImageElement
  * so movement stays smooth on screens that don't refresh at exactly 60 Hz.
  */
 export function drawArena(ctx: CanvasRenderingContext2D, gfx: ArenaGfx, sprites: Sprites, world: World, fx: Effects, alpha: number, time: number): void {
-  drawBackground(ctx, gfx.background, time);
-  // Side panels for the HUD.
-  ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
-  ctx.fillRect(0, 0, ARENA_X, 540);
-  ctx.fillRect(ARENA_X + ARENA_W, 0, 960 - ARENA_X - ARENA_W, 540);
+  // The void around the arena, a thin glowing silver frame, and the level's background darkened (11.6).
+  ctx.fillStyle = THEME.void;
+  ctx.fillRect(0, 0, 960, 540);
+  withGlow(ctx, rgba(THEME.accent, 0.7), 14, () => {
+    ctx.fillStyle = THEME.accent;
+    ctx.fillRect(ARENA_X - 1, ARENA_Y - 1, ARENA_W + 2, ARENA_H + 2);
+  });
 
   ctx.save();
   ctx.beginPath();
   ctx.rect(ARENA_X, ARENA_Y, ARENA_W, ARENA_H);
   ctx.clip();
+  drawBackground(ctx, darkBackground(gfx.background), time);
   ctx.translate(ARENA_X, ARENA_Y);
 
   // Screen crunch (3.6): squash vertically around the middle and shake. The POW shockwave only shakes.
@@ -168,7 +177,9 @@ export function drawArena(ctx: CanvasRenderingContext2D, gfx: ArenaGfx, sprites:
   for (const box of world.boxes) {
     if (box.state === 'broken') continue;
     const sheet = box.state === 'hit' ? sprites.boxHit : sprites.boxIdle;
-    sheet.draw(ctx, box.state === 'hit' ? frameOf(box.ticks) : 0, box.col * TILE + (TILE - sheet.w) / 2, box.row * TILE + (TILE - sheet.h) / 2);
+    withGlow(ctx, rgba(THEME.accent, 0.7), 6, () =>
+      sheet.draw(ctx, box.state === 'hit' ? frameOf(box.ticks) : 0, box.col * TILE + (TILE - sheet.w) / 2, box.row * TILE + (TILE - sheet.h) / 2),
+    );
   }
   for (const d of fx.debris) sprites.boxBreak.draw(ctx, d.frame, Math.round(d.x), Math.round(d.y));
 
@@ -184,7 +195,9 @@ export function drawArena(ctx: CanvasRenderingContext2D, gfx: ArenaGfx, sprites:
   for (const saw of level.saws) {
     const at = sawAt(saw, Math.max(0, world.sawTicks - 1 + alpha));
     const sheet = sprites.saw;
-    wrapped(level, Math.round(at.x - sheet.w / 2), Math.round(at.y - sheet.h / 2), sheet.w, (x, y) => sheet.draw(ctx, time * 20, x, y));
+    withGlow(ctx, rgba(THEME.accent, 0.6), 8, () =>
+      wrapped(level, Math.round(at.x - sheet.w / 2), Math.round(at.y - sheet.h / 2), sheet.w, (x, y) => sheet.draw(ctx, time * 20, x, y)),
+    );
   }
 
   // Ghosts behind everyone else.
@@ -206,10 +219,10 @@ export function drawArena(ctx: CanvasRenderingContext2D, gfx: ArenaGfx, sprites:
   }
 
   for (const s of fx.sparkles) sprites.collected.draw(ctx, frameOf(s.age), Math.round(s.x - 16), Math.round(s.y - 16));
-  for (const r of fx.rings) drawRing(ctx, r.x, r.y, 12 + r.age * 2, `rgba(160, 230, 255, ${1 - r.age / RING_LIFETIME})`);
+  for (const r of fx.rings) drawRing(ctx, r.x, r.y, 12 + r.age * 2, `rgba(217, 221, 232, ${1 - r.age / RING_LIFETIME})`);
   for (const popup of fx.popups) {
     const rise = Math.round((popup.age / popup.life) * 20);
-    sprites.font.draw(ctx, popup.text, Math.round(popup.x), Math.round(popup.y - rise), { align: 'center', shadow: true });
+    sprites.font.draw(ctx, popup.text, Math.round(popup.x), Math.round(popup.y - rise), { align: 'center', color: THEME.accent, glow: THEME.accent });
   }
   ctx.restore();
 }
@@ -295,7 +308,7 @@ function drawPlayer(ctx: CanvasRenderingContext2D, level: Level, sprites: Sprite
         else sheet.draw(ctx, frame, dx, dy, 1, b.facingLeft);
         if (p.item === 'spikedBall') sprites.powerUps.spikedBall.draw(ctx, 0, dx + 2, dy - 22);
         if (p.shield > 0 && (p.shield > 120 || Math.floor(p.shield / 6) % 2 === 0)) {
-          drawRing(ctx, dx + 16, dy + 32 - PHYSICS.height / 2, 19, 'rgba(160, 230, 255, 0.9)');
+          drawRing(ctx, dx + 16, dy + 32 - PHYSICS.height / 2, 19, 'rgba(217, 221, 232, 0.9)');
           drawRing(ctx, dx + 16, dy + 32 - PHYSICS.height / 2, 18, 'rgba(255, 255, 255, 0.5)');
         }
         if (p.stunned > 0) drawStunStars(ctx, dx + 16, dy + 2, tick);

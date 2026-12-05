@@ -35,7 +35,8 @@ import { PixelFont } from './font.js';
 import { drawHud, drawMatchResults, drawPaused, drawResults } from './hud.js';
 import { Inputs } from './input.js';
 import { renderQr } from './qr.js';
-import { drawLobby, drawStart, type SlotView } from './screens.js';
+import { QR_AREA, drawLobby, drawStart, type SlotView } from './screens.js';
+import { drawScanlines } from './theme.js';
 import { setupStage } from './stage.js';
 
 type HostMsg = { t: 'start' | 'pause' | 'resume' | 'end'; slot: number };
@@ -662,7 +663,7 @@ async function loadSprites(m: Manifest): Promise<Sprites & { background: HTMLIma
   const [white, black, background, characters, appearing, disappearing, boxIdle, boxHit, boxBreak, collected, powerUpSheets, traps] = await Promise.all([
     loadImage(spriteUrl(m, m.font.white)),
     loadImage(spriteUrl(m, m.font.black)),
-    loadImage(spriteUrl(m, m.backgrounds.Green!)),
+    loadImage(spriteUrl(m, m.backgrounds.Gray!)),
     Promise.all(
       m.characters.map(async (c): Promise<CharacterSheets> => {
         const a = m.characterAnimations;
@@ -768,6 +769,7 @@ async function main(): Promise<void> {
         drawLobby(ctx, lobbyGfx, { code: state.code, qr: state.qr, slots: state.slots, settings: state.settings, levelNames: state.levelNames }, time);
       }
     }
+    drawScanlines(ctx, !game && state.screen === 'lobby' ? QR_AREA : undefined);
     requestAnimationFrame(frame);
   };
   requestAnimationFrame(frame);

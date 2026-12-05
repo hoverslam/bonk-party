@@ -1,8 +1,8 @@
-// Copies the non-TypeScript client files (HTML, CSS, vendored JS, licenses)
+// Copies the non-TypeScript client files (HTML, CSS, vendored JS, fonts, licenses)
 // into dist/client, next to the compiled JavaScript.
 import { cpSync } from 'node:fs';
 
-const COPIED = /\.(html|css|js|txt)$|LICENSE$/;
+const COPIED = /\.(html|css|js|txt|woff2)$|LICENSE$/;
 
 cpSync('client', 'dist/client', {
   recursive: true,

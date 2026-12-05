@@ -119,7 +119,7 @@ function onState(msg: StateMsg): void {
   if (paused) releaseAll();
   const lives = $('lives');
   lives.hidden = msg.lives === null;
-  lives.textContent = `♥ ${msg.lives ?? ''}`;
+  lives.textContent = `◆ ${msg.lives ?? ''}`;
   $('item').hidden = !msg.item;
   $('item').textContent = msg.item ?? '';
 

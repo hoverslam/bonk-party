@@ -208,8 +208,8 @@ Only gameplay ideas are taken from Mario War. The name, characters, graphics, so
 {
   "name": "Meadow",
   "background": "Blue",
-  "terrain": "grass",
-  "platforms": "wood",
+  "terrain": "stone",
+  "platforms": "chain",
   "music": "level1",
   "wrapX": true,
   "wrapY": true,
@@ -250,6 +250,10 @@ Only gameplay ideas are taken from Mario War. The name, characters, graphics, so
 | `grass` | Green grass on brown dirt | columns 6–8, rows 0–2 |
 | `autumn` | Orange leaves on red-brown dirt | columns 6–8, rows 4–6 |
 | `candy` | Pink frosting on sandy dirt | columns 6–8, rows 8–10 |
+| `stone` | Grey stone blocks | columns 0–2, rows 0–2 |
+| `jade` | Dark green stone blocks | columns 0–2, rows 8–10 |
+
+- All five levels use grey `stone` ground with `chain` platforms, so the only strong colors in the arena are the players' (11.6). The other styles still work for new levels.
 
 - **Platform style** chooses the thin strip used for one-way platforms (`=`). Each strip is 16 × 5 pixels in three pieces (left end, middle, right end), drawn at the top of the tile.
 
@@ -280,7 +284,7 @@ Only gameplay ideas are taken from Mario War. The name, characters, graphics, so
 Every route in these layouts follows the level rules in section 4: platforms are at most 3 rows apart, every item box can be hit from below (the center box in Spike Pit from the trampolines), and every spawn point can reach every other one. Fine-tuning happens once the game is playable.
 
 **Level 1: Meadow.** Simple warm-up level. Falling into the center gap brings you back in from the top.
-Settings: `wrapX: true`, `wrapY: true`. Background: `Blue.png`. Terrain: `grass`. Platforms: `wood`. Music: Chiptune Adventures *Stage 1*.
+Settings: `wrapX: true`, `wrapY: true`. Background: `Blue.png`. Terrain: `stone`. Platforms: `chain`. Music: Chiptune Adventures *Stage 1*.
 
 ```
 ....................
@@ -301,7 +305,7 @@ Settings: `wrapX: true`, `wrapY: true`. Background: `Blue.png`. Terrain: `grass`
 ```
 
 **Level 2: Twin Towers.** Two tall towers split the arena into an inner fighting pit and outer lanes. The tower tops are the high ground.
-Settings: `wrapX: true`, `wrapY: false`. Background: `Brown.png`. Terrain: `autumn`. Platforms: `wood`. Music: Retro Game Music Pack *Level 1*.
+Settings: `wrapX: true`, `wrapY: false`. Background: `Brown.png`. Terrain: `stone`. Platforms: `chain`. Music: Retro Game Music Pack *Level 1*.
 
 ```
 ....................
@@ -322,7 +326,7 @@ Settings: `wrapX: true`, `wrapY: false`. Background: `Brown.png`. Terrain: `autu
 ```
 
 **Level 3: Sky Islands.** No floor. Falling off the bottom brings you back in at the top, so fights keep going in a loop.
-Settings: `wrapX: true`, `wrapY: true`. Background: `Purple.png`. Terrain: `candy`. Platforms: `gold`. Music: Chiptune Adventures *Stage 2*.
+Settings: `wrapX: true`, `wrapY: true`. Background: `Purple.png`. Terrain: `stone`. Platforms: `chain`. Music: Chiptune Adventures *Stage 2*.
 
 ```
 ....................
@@ -343,7 +347,7 @@ Settings: `wrapX: true`, `wrapY: true`. Background: `Purple.png`. Terrain: `cand
 ```
 
 **Level 4: Spike Pit.** The floor is covered in spikes, except two trampolines in the middle. The trampolines launch you into the center item box.
-Settings: `wrapX: true`, `wrapY: false`. Background: `Gray.png`. Terrain: `autumn`. Platforms: `chain`. Music: Retro Game Music Pack *Level 2*.
+Settings: `wrapX: true`, `wrapY: false`. Background: `Gray.png`. Terrain: `stone`. Platforms: `chain`. Music: Retro Game Music Pack *Level 2*.
 
 ```
 ....................
@@ -364,7 +368,7 @@ S..................S
 ```
 
 **Level 5: Sawmill.** One saw moves up and down through the middle, and another runs along the ground. The middle platforms fall when you stand on them.
-Settings: `wrapX: true`, `wrapY: false`. Background: `Yellow.png`. Terrain: `grass`. Platforms: `chain`. Music: Retro Game Music Pack *Level 3*. Saws: one moving vertically on column 9 between rows 1 and 9 (speed 1.0), one moving horizontally on row 12 between columns 4 and 15 (speed 1.5).
+Settings: `wrapX: true`, `wrapY: false`. Background: `Yellow.png`. Terrain: `stone`. Platforms: `chain`. Music: Retro Game Music Pack *Level 3*. Saws: one moving vertically on column 9 between rows 1 and 9 (speed 1.0), one moving horizontally on row 12 between columns 4 and 15 (speed 1.5).
 
 ```
 ....................
@@ -529,7 +533,7 @@ The phone is used in landscape, with both thumbs.
 
 ```
 +-------------------------------------------------+
-|  [P2 Ninja Frog]  ♥♥♥♥  [Fireball x3]    28 ms   |
+|  [P2 Ninja Frog]  ◆ 4  [Fireball x3]     28 ms   |
 |                                                 |
 |   ┌───┐  ┌───┐                    ┌───┐         |
 |   │ ◀ │  │ ▶ │              (B)   │ A │         |
@@ -552,7 +556,7 @@ The phone is used in landscape, with both thumbs.
 - **Top bar:** shows your character, lives, stored power-up and connection lag.
 - **Feedback:**
   - Vibration on death and on getting a kill (Android).
-  - The screen flashes red on death and shows "Respawning…".
+  - The screen flashes white on death and shows "Respawning…".
 - **Keep-awake:** the phone screen stays on during a match. This uses the Wake Lock feature where available (HTTPS). On plain `http://`, or when Wake Lock is refused, a tiny silent video (embedded in the page, 16 × 16 pixels, 1 second, with a silent sound track) plays in a loop and is never shown: phones leave the screen on while a video with sound plays. It starts with the Join tap, and every tap on the controller restarts it if the browser stopped it.
 
 ### 10.2 Why there is an Action button
@@ -585,10 +589,10 @@ The TV keyboard also stands in for the host's phone: Enter starts a match in the
 
 | Slot | Character folder | HUD color |
 |---|---|---|
-| P1 | `Main Characters/Ninja Frog/` | Green |
-| P2 | `Main Characters/Mask Dude/` | Orange |
-| P3 | `Main Characters/Pink Man/` | Pink |
-| P4 | `Main Characters/Virtual Guy/` | Blue |
+| P1 | `Main Characters/Ninja Frog/` | Green `#6bf27a` |
+| P2 | `Main Characters/Mask Dude/` | Orange `#ffb13d` |
+| P3 | `Main Characters/Pink Man/` | Pink `#ff6fb5` |
+| P4 | `Main Characters/Virtual Guy/` | Blue `#6fa8f5` |
 
 - Each character has its own look, so the game doesn't need palette swaps.
 - A colored arrow above each character's head, plus their HUD panel, shows which slot they are.
@@ -613,7 +617,7 @@ The TV keyboard also stands in for the host's phone: Enter starts a match in the
 | Ground | `Terrain/Terrain (16x16).png` (styles in 7.1) | 16 × 16 pieces |
 | One-way platforms | `Terrain/Terrain (16x16).png` (styles in 7.1) | 16 × 5 pieces |
 | Level backgrounds | `Background/Blue.png`, `Brown.png`, `Purple.png`, `Gray.png`, `Yellow.png` | 64 × 64, tiled and slowly scrolling |
-| Lobby background | `Background/Green.png` | 64 × 64 |
+| Title and lobby background | `Background/Gray.png` | 64 × 64 |
 | Item box | `Items/Boxes/Box1/Idle.png`, `Hit (28x24).png`, `Break.png` | 28 × 24 (hit: 3 frames) |
 | Power-ups | `Items/Fruits/*.png` (see 5.2) | 32 × 32, 17 frames |
 | Pickup sparkle | `Items/Fruits/Collected.png` | 32 × 32, 6 frames |
@@ -629,14 +633,14 @@ The TV keyboard also stands in for the host's phone: Enter starts a match in the
 
 - **Item boxes:** `Box1` is used. `Box2` and `Box3` look the same apart from color and stay unused.
 - **On-screen text** in the arena, the HUD and the lobby uses the pack's pixel font. It only has capital letters A–Z, digits 0–9 and `. , : ? ! ( ) + -`, with no `/`, `'` or `…`. All pixel-font text is written in capitals with those characters, which is why player names are limited to 8 letters or digits (11.4).
-- **A normal sans-serif web font** is used on the TV for text the pixel font can't show: the join URL under the QR code and connection messages such as "Reconnecting…". Phones use a normal web font everywhere.
+- **The VT323 web font** is used on the TV for text the pixel font can't show: the join URL under the QR code and connection messages such as "Reconnecting…". Phones use VT323 for text and Press Start 2P for titles and button letters (11.6).
 - **Not used:** `20 Enemies.png` and `Hello.png` (preview pictures), `Items/Checkpoints/`, `Menu/Buttons/`, `Menu/Levels/`, `Other/Shadow.png`, and the traps `Arrow`, `Blocks`, `Fan`, `Fire`, `Platforms`, `Rock Head`, `Spike Head` and `Sand Mud Ice`.
 - **Not in the pack:** the fireball, the shield bubble, the POW shockwave, the stun stars and the slot arrows. They will be drawn as small original sprites in the same style.
 
 ### 11.2 Resolution and scaling
 
 - **Internal canvas: 960 × 540 pixels (16:9).** It scales by exactly ×2 to 1080p and ×4 to 4K, with smoothing off so pixels stay sharp. Smaller screens (for example 720p) show it at ×1 with black borders.
-- **The arena (640 × 480) sits in the middle.** The two 160-pixel side panels hold the HUD, two players per side. There are 30-pixel margins above and below the arena.
+- **The arena (640 × 480) sits in the middle.** The two 160-pixel side columns hold the HUD, two players per side. Each HUD panel runs from the overscan margin to 8 pixels short of the arena, so a dark gap separates them. There are 30-pixel margins above and below the arena.
 - **Overscan safety:** all important information stays at least 5% away from the screen edges, because some TVs cut them off.
 
 ```
@@ -651,7 +655,7 @@ The TV keyboard also stands in for the host's phone: Enter starts a match in the
 +----------+------------------------------+----------+
 ```
 
-- Lives are shown as small copies of the player's character, and the stored power-up as its fruit icon.
+- Each panel shows the character, lives as small diamonds in the slot color (an outline for each life lost), kills, round wins and the stored power-up as its fruit icon.
 
 ### 11.3 TV screens
 
@@ -693,6 +697,27 @@ The TV keyboard also stands in for the host's phone: Enter starts a match in the
 - **Converting a WAV file to OGG** uses the free tool ffmpeg, for example:
   `ffmpeg -i "Juhani Junkala [Retro Game Music Pack] Level 1.wav" -c:a libvorbis -q:a 5 level2.ogg`
 - The `INFO.txt` files from the music zips aren't needed by the game. Their license notes are covered in section 17.
+
+### 11.6 Look: Void Arena
+
+A dark arcade look that suits the *Unreal Tournament* announcer: a near-black void in neutral graphite and silver, soft glows and faint CRT scanlines.
+
+**Color means a player.** The four slot colors (11.1) are the only colors the game itself adds, and they are used only for things that belong to a player: their HUD panel and lobby card, their name, their lives, their slot arrow, announcer lines and results titles about them (11.6), and their whole phone once they have joined: the controller buttons, the top bar, the host's settings and Start button, and the pause screen all use their slot color as the accent (the join screen, before a slot is known, is silver). Everything else is neutral. The colors live in `client/tv/theme.ts` and, for the phone, in the CSS variables of `client/phone/style.css`.
+
+| Name | Color | Used for |
+|---|---|---|
+| Void | `#07070a` | Behind everything; also the dimming over the level backgrounds |
+| Panel | `#111116` | HUD panels, lobby cards, phone buttons |
+| Line | `#2c2d36` / `#4a4c58` | Thin lines, switched-off keys, the dashed border of empty or knocked-out panels |
+| Silver | `#d9dde8` | The arena frame, headings, glows, the QR ring, the phone's join screen |
+| Split | `#4d505e` / `#a9adbb` | The dark and light copies behind announcer text and titles |
+| Text | `#f4f5f8` / `#8e909b` | Values / labels, "OUT", "RECONNECTING" |
+
+- **Level backgrounds** are the pack's tiles with the void color laid over them at 78% opacity, so they stay a dark tint behind the players. All levels use grey stone ground and chain platforms (7.1).
+- **Glows:** the arena frame, platforms, item boxes, spikes and saws have a faint silver glow; the shield bubble and the POW shockwave are silver too. HUD panels and lobby cards glow in their slot color. A knocked-out player's panel turns dim with a dashed border. The fireball (orange) and the stun stars (yellow) keep their own colors.
+- **Announcer text and titles** have a darker copy to the left and a lighter copy to the right (a split), plus a glow. A line about a player (a streak, "ANNA WINS THE ROUND", "ANNA WINS!", and the winner's title on the results screens) is drawn entirely in that player's color, the split in a darker and a lighter shade of it, and the player's name under a streak line too. Lines about nobody (the countdown, GO, DRAW, PAUSED) are white with grey edges and a silver glow. Long announcer lines drop to a smaller size so they fit the arena.
+- **Scanlines:** one faint dark line in every three pixels over the whole TV picture, except over the lobby's QR code so phones scan it easily. The phone page has the same lines over everything.
+- **Fonts:** the TV draws its text with the pack's pixel font, tinted to any color. The web fonts [Press Start 2P](https://fonts.google.com/specimen/Press+Start+2P) (CodeMan38) and [VT323](https://fonts.google.com/specimen/VT323) (Peter Hull) are served from `client/phone/fonts/` (about 30 KB together, SIL Open Font License, text in `fonts/LICENSE.txt`). No font is loaded from another server.
 
 ---
 
@@ -881,7 +906,7 @@ HTTPS is optional. If the host or a proxy in front of it provides HTTPS, the gam
 ├── client/
 │   ├── common/             code shared by both pages: the WebSocket connection, slot colors and characters, the assets' address
 │   ├── tv/                 TV page: canvas drawing, audio, HUD, lobby screens
-│   ├── phone/              phone controller page
+│   ├── phone/              phone controller page, and fonts/ (Press Start 2P, VT323, OFL)
 │   └── vendor/             qrcode.js + its MIT license
 ├── assets/
 │   ├── sprites/            pixel-adventure/ (from the zip) + manifest.json + original extra sprites
@@ -942,5 +967,6 @@ The game is built one milestone at a time, in this order. Each milestone builds 
 - **Sound effects:** *512 Sound Effects (8-bit style)* by SubspaceAudio — https://opengameart.org/content/512-sound-effects-8-bit-style
 - **Music:** *5 Chiptunes (Action)* and *4 Chiptunes (Adventure)* by Juhani Junkala (SubspaceAudio) — https://opengameart.org/content/5-chiptunes-action and https://opengameart.org/content/4-chiptunes-adventure
 - **QR codes:** *qrcode-generator* by Kazuhiko Arase (MIT license)
+- **Fonts:** *Press Start 2P* by CodeMan38 and *VT323* by Peter Hull, both under the SIL Open Font License 1.1
 - **Announcer voice lines:** the *Unreal Tournament 2004* announcer, © Epic Games, from The Sounds Resource — https://sounds.spriters-resource.com/pc_computer/unrealtournament2004/asset/417097/ . Not covered by the project's license and not licensed for redistribution (see the README).
 - **No Nintendo names, characters, graphics or sounds are used.**

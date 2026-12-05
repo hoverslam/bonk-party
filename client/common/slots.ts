@@ -2,7 +2,7 @@
 
 import { ASSETS } from './assets.js';
 
-export const SLOT_COLORS = ['#63c74d', '#f7a531', '#f278b4', '#4fa4f7'] as const; // green, orange, pink, blue
+export const SLOT_COLORS = ['#6bf27a', '#ffb13d', '#ff6fb5', '#6fa8f5'] as const; // green, orange, pink, blue: bright for the dark look (11.6)
 
 export const CHARACTER_NAMES = ['Ninja Frog', 'Mask Dude', 'Pink Man', 'Virtual Guy'] as const;
 

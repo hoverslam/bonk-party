@@ -54,7 +54,9 @@
     "styles": {
       "grass":  { "col": 6, "row": 0 },
       "autumn": { "col": 6, "row": 4 },
-      "candy":  { "col": 6, "row": 8 }
+      "candy":  { "col": 6, "row": 8 },
+      "stone":  { "col": 0, "row": 0 },
+      "jade":   { "col": 0, "row": 8 }
     },
     "platformHeight": 5,
     "platformStyles": {

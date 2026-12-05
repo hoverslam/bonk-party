@@ -1,8 +1,8 @@
 {
   "name": "Twin Towers",
   "background": "Brown",
-  "terrain": "autumn",
-  "platforms": "wood",
+  "terrain": "stone",
+  "platforms": "chain",
   "music": "level2",
   "wrapX": true,
   "wrapY": false,

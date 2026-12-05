@@ -1,7 +1,32 @@
+/* The Void Arena look (DESIGN.md 11.6): near-black, neutral graphite and silver, pixel fonts, faint scanlines.
+   The join screen is neutral silver. Once joined, the phone belongs to one player, so the controller, the host's
+   settings and the pause screen take that player's slot color (--slot) as their accent: color means a player.
+   Fonts: Press Start 2P for titles and button letters, VT323 for everything else (fonts/LICENSE.txt). */
+
+@font-face {
+  font-family: 'Press Start 2P';
+  src: url('fonts/press-start-2p.woff2') format('woff2');
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'VT323';
+  src: url('fonts/vt323.woff2') format('woff2');
+  font-display: swap;
+}
+
 :root {
-  --slot: #63c74d;
-  --bg: #211f30;
-  --fg: #f4f4f4;
+  --slot: #6bf27a;
+  --bg: #07070a;
+  --panel: #111116;
+  --line: #2c2d36;
+  --line-dim: #4a4c58;
+  --accent: #d9dde8;
+  --split-dark: #4d505e;
+  --split-light: #a9adbb;
+  --fg: #f4f5f8;
+  --muted: #8e909b;
+  --pixel: 'Press Start 2P', ui-monospace, monospace;
   color-scheme: dark;
 }
 
@@ -15,8 +40,27 @@ body {
   height: 100%;
   background: var(--bg);
   color: var(--fg);
-  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  font-family: 'VT323', ui-monospace, monospace;
+  font-size: 20px;
   -webkit-text-size-adjust: 100%;
+}
+
+/* Faint CRT scanlines over everything; they never catch a touch. */
+body::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  pointer-events: none;
+  background: repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.2) 0 1px, transparent 1px 3px);
+}
+
+/* After joining: the player's own color replaces silver, and the split edges are a darker and a lighter shade of it. */
+#pad,
+#paused {
+  --accent: var(--slot);
+  --split-dark: color-mix(in srgb, var(--slot) 45%, black);
+  --split-light: color-mix(in srgb, var(--slot) 45%, white);
 }
 
 [hidden] {
@@ -37,14 +81,18 @@ body {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 12px;
+  gap: 16px;
 }
 
 #join h1 {
   margin: 0;
-  font-size: 28px;
+  font-family: var(--pixel);
+  font-weight: 400;
+  font-size: 26px;
   letter-spacing: 2px;
   text-transform: uppercase;
+  color: #fff;
+  text-shadow: -2px 0 var(--split-dark), 2px 0 var(--split-light), 0 0 16px color-mix(in srgb, var(--accent) 35%, transparent);
 }
 
 #join-form {
@@ -58,44 +106,52 @@ body {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  font-size: 14px;
-  opacity: 0.85;
+  font-size: 20px;
+  color: var(--muted);
 }
 
 #join-form input {
   font: inherit;
-  font-size: 22px;
-  padding: 10px 12px;
-  border: 2px solid #555;
-  border-radius: 8px;
-  background: #15141f;
+  font-size: 28px;
+  padding: 6px 12px;
+  border: 2px solid var(--line-dim);
+  border-radius: 6px;
+  background: var(--panel);
   color: var(--fg);
   text-transform: uppercase;
-  letter-spacing: 2px;
+  letter-spacing: 3px;
+}
+
+#join-form input::placeholder {
+  color: var(--line-dim);
+  text-transform: none;
+  letter-spacing: 1px;
 }
 
 #join-form input:focus {
   outline: none;
-  border-color: var(--slot);
+  border-color: var(--accent);
+  box-shadow: 0 0 12px color-mix(in srgb, var(--accent) 40%, transparent);
 }
 
 #join-form button,
 #message button {
-  font: inherit;
-  font-size: 20px;
-  font-weight: 700;
-  padding: 12px;
-  border: 0;
-  border-radius: 8px;
-  background: var(--slot);
-  color: #111;
+  font-family: var(--pixel);
+  font-size: 16px;
+  padding: 14px 12px;
+  border: 2px solid var(--accent);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  color: #fff;
+  box-shadow: 0 0 16px color-mix(in srgb, var(--accent) 45%, transparent);
+  text-transform: uppercase;
 }
 
 #join-error {
   min-height: 1.4em;
   margin: 0;
-  color: #ff8a80;
-  font-size: 15px;
+  color: var(--fg);
+  font-size: 20px;
 }
 
 /* --- Controller --------------------------------------------------------------- */
@@ -114,8 +170,9 @@ body {
   gap: 14px;
   height: 44px;
   padding: 0 16px;
-  border-bottom: 3px solid var(--slot);
-  font-size: 15px;
+  background: var(--panel);
+  border-bottom: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+  font-size: 22px;
   white-space: nowrap;
 }
 
@@ -134,34 +191,35 @@ body {
 }
 
 #slot-label {
+  font-family: var(--pixel);
+  font-weight: 400;
+  font-size: 11px;
   color: var(--slot);
 }
 
 #host-badge {
-  padding: 2px 8px;
-  border-radius: 4px;
-  background: var(--slot);
-  color: #111;
-  font-weight: 700;
-  font-size: 13px;
+  padding: 3px 7px;
+  border: 1px solid var(--slot);
+  color: var(--slot);
+  font-family: var(--pixel);
+  font-size: 9px;
   text-transform: uppercase;
 }
 
 #lives {
-  color: #ff6b6b;
-  font-weight: 700;
+  color: var(--slot);
   font-variant-numeric: tabular-nums;
 }
 
-/* Dead: the screen flashes red, then stays tinted until the respawn (10.1). */
+/* Dead: the screen flashes white, then stays faintly lit until the respawn (10.1). */
 #pad.dead {
   animation: death-flash 0.6s ease-out;
-  background: rgba(150, 20, 20, 0.25);
+  background: rgba(255, 255, 255, 0.08);
 }
 
 @keyframes death-flash {
   from {
-    background: rgba(230, 30, 30, 0.85);
+    background: rgba(255, 255, 255, 0.6);
   }
 }
 
@@ -171,44 +229,43 @@ body {
 }
 
 #item {
-  padding: 2px 8px;
-  border-radius: 4px;
-  background: rgba(255, 255, 255, 0.12);
-  font-weight: 700;
+  padding: 0 8px;
+  border: 1px solid var(--accent);
+  color: var(--accent);
 }
 
 #phase {
   flex: 1;
-  opacity: 0.75;
+  color: var(--muted);
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
 #start-button {
-  font: inherit;
-  font-size: 15px;
-  font-weight: 700;
-  padding: 5px 18px;
-  border: 0;
-  border-radius: 6px;
+  font-family: var(--pixel);
+  font-size: 12px;
+  padding: 7px 16px;
+  border: 2px solid var(--slot);
+  border-radius: 4px;
   background: var(--slot);
-  color: #111;
+  color: var(--bg);
   text-transform: uppercase;
+  box-shadow: 0 0 14px color-mix(in srgb, var(--slot) 55%, transparent);
 }
 
 #start-button:disabled {
-  opacity: 0.4;
+  opacity: 0.35;
+  box-shadow: none;
 }
 
 #pause-button {
-  font: inherit;
-  font-size: 14px;
-  font-weight: 700;
-  padding: 5px 14px;
-  border: 2px solid var(--slot);
-  border-radius: 6px;
+  font-family: var(--pixel);
+  font-size: 11px;
+  padding: 6px 12px;
+  border: 2px solid var(--accent);
+  border-radius: 4px;
   background: transparent;
-  color: var(--fg);
+  color: var(--accent);
 }
 
 /* Host settings in the lobby (3.7): they take the whole screen under the bar, in two columns. */
@@ -218,26 +275,26 @@ body {
 
 #settings {
   position: absolute;
-  inset: 47px 0 0 0;
+  inset: 45px 0 0 0;
   padding: 8px calc(12px + env(safe-area-inset-right)) 12px calc(12px + env(safe-area-inset-left));
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 8px 16px;
+  gap: 6px 16px;
   align-content: start;
   overflow-y: auto;
   touch-action: pan-y;
-  font-size: 13px;
+  font-size: 19px;
 }
 
 .setting {
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 2px;
   min-width: 0;
 }
 
 .setting-name {
-  opacity: 0.75;
+  color: var(--muted);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -246,17 +303,18 @@ body {
 .choice {
   display: flex;
   flex-wrap: wrap;
-  border: 2px solid var(--slot);
-  border-radius: 8px;
+  border: 1px solid var(--line-dim);
+  border-radius: 4px;
   overflow: hidden;
+  background: var(--panel);
 }
 
 .choice button {
   flex: 1 1 auto;
   min-width: 28px;
   font: inherit;
-  font-size: 14px;
-  font-weight: 700;
+  font-size: 21px;
+  line-height: 1;
   padding: 6px 6px;
   border: 0;
   background: transparent;
@@ -264,18 +322,18 @@ body {
 }
 
 .choice button.on {
-  background: var(--slot);
-  color: #111;
+  background: var(--accent);
+  color: var(--bg);
 }
 
 #lag {
-  opacity: 0.6;
+  color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
 
 #buttons {
   position: absolute;
-  inset: 47px 0 0 0;
+  inset: 45px 0 0 0;
 }
 
 .btn {
@@ -284,32 +342,51 @@ body {
   flex-direction: column;
   align-items: center;
   justify-content: center;
+  gap: 1.2vmin;
   border-radius: 50%;
-  border: 3px solid rgba(255, 255, 255, 0.35);
-  background: rgba(255, 255, 255, 0.08);
-  font-size: 9vmin;
-  font-weight: 700;
+  border: 2px solid var(--line-dim);
+  background: var(--panel);
+  color: var(--accent);
+  font-family: var(--pixel);
+  font-size: 7vmin;
   line-height: 1;
-  transition: background 40ms;
+  transition: background 40ms, box-shadow 40ms;
 }
 
 .btn small {
-  font-size: 3.2vmin;
-  font-weight: 600;
-  opacity: 0.8;
+  font-family: 'VT323', ui-monospace, monospace;
+  font-size: 4.4vmin;
+  letter-spacing: 0.15em;
   text-transform: uppercase;
 }
 
+/* Jump in the accent, Action in a dimmer shade of it; held buttons light up. */
+#btn-a {
+  border-color: var(--accent);
+  background: #16171d;
+  color: #fff;
+  box-shadow: 0 0 14px color-mix(in srgb, var(--accent) 30%, transparent), inset 0 0 12px color-mix(in srgb, var(--accent) 10%, transparent);
+}
+
+#btn-b {
+  border-color: color-mix(in srgb, var(--accent) 50%, var(--bg));
+  background: #121217;
+  color: var(--fg);
+}
+
 .btn.pressed {
-  background: var(--slot);
-  border-color: var(--slot);
-  color: #111;
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+  color: #fff;
+  box-shadow: 0 0 22px color-mix(in srgb, var(--accent) 75%, transparent), inset 0 0 18px color-mix(in srgb, var(--accent) 35%, transparent);
 }
 
 .dpad {
   width: 24vmin;
   height: 24vmin;
-  border-radius: 22%;
+  border-radius: 14%;
+  font-family: ui-monospace, monospace;
+  font-size: 8vmin;
 }
 
 #btn-left {
@@ -350,13 +427,18 @@ body {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 20px;
-  background: rgba(20, 19, 31, 0.92);
-  font-size: 22px;
+  gap: 24px;
+  background: rgba(7, 7, 16, 0.94);
+  font-size: 26px;
 }
 
 #paused-text {
   margin: 0;
+  font-family: var(--pixel);
+  font-size: 22px;
+  text-transform: uppercase;
+  color: #fff;
+  text-shadow: -2px 0 var(--split-dark), 2px 0 var(--split-light), 0 0 14px color-mix(in srgb, var(--accent) 35%, transparent);
 }
 
 #paused-buttons {
@@ -365,20 +447,22 @@ body {
 }
 
 #paused-buttons button {
-  font: inherit;
-  font-size: 20px;
-  font-weight: 700;
-  padding: 14px 26px;
-  border: 0;
-  border-radius: 8px;
-  background: var(--slot);
-  color: #111;
+  font-family: var(--pixel);
+  font-size: 14px;
+  padding: 16px 22px;
+  border: 2px solid var(--accent);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: #fff;
+  box-shadow: 0 0 16px color-mix(in srgb, var(--accent) 45%, transparent);
+  text-transform: uppercase;
 }
 
 #paused-buttons #end-button {
+  border-color: var(--line-dim);
   background: transparent;
-  border: 2px solid var(--slot);
-  color: var(--fg);
+  color: var(--muted);
+  box-shadow: none;
 }
 
 /* --- Messages and portrait warning ---------------------------------------------- */
@@ -392,9 +476,9 @@ body {
   justify-content: center;
   gap: 16px;
   padding: 24px;
-  background: rgba(20, 19, 31, 0.92);
+  background: rgba(7, 7, 16, 0.94);
   text-align: center;
-  font-size: 20px;
+  font-size: 26px;
   white-space: pre-line;
 }
 
@@ -410,6 +494,6 @@ body {
     align-items: center;
     justify-content: center;
     background: var(--bg);
-    font-size: 22px;
+    font-size: 28px;
   }
 }

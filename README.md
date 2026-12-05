@@ -131,7 +131,7 @@ shared/      game logic without browser code: physics, rules, bots, items, hazar
 client/
   common/    code used by both pages: the connection, player colors and characters, the assets' address
   tv/        TV page: drawing, sound, HUD, screens
-  phone/     phone controller page
+  phone/     phone controller page and its fonts
   vendor/    qrcode.js and its MIT license
 assets/      sprites, sound effects, announcer, music, levels
 scripts/     build helpers: copying static files, gzip copies for the image
@@ -183,12 +183,13 @@ Check on real devices:
   - [*5 Chiptunes (Action)*](https://opengameart.org/content/5-chiptunes-action) (*Retro Game Music Pack*): title, levels 2, 4 and 5, match results;
   - [*4 Chiptunes (Adventure)*](https://opengameart.org/content/4-chiptunes-adventure) (*Chiptune Adventures*): lobby, levels 1 and 3, deciding round.
 - **Announcer voice lines:** [*Unreal Tournament 2004* announcer](https://sounds.spriters-resource.com/pc_computer/unrealtournament2004/asset/417097/), © Epic Games, from The Sounds Resource. See the license note below.
+- **Fonts:** [*Press Start 2P*](https://fonts.google.com/specimen/Press+Start+2P) by CodeMan38 and [*VT323*](https://fonts.google.com/specimen/VT323) by Peter Hull, SIL Open Font License 1.1 (`client/phone/fonts/LICENSE.txt`).
 - **QR codes:** [*qrcode-generator*](https://github.com/kazuhikoarase/qrcode-generator) by Kazuhiko Arase, MIT license (`client/vendor/LICENSE`).
 - **Inspired by:** *Mario War* by Samuele Poletto (2002) and *Super Mario War* by Florian Hufsky, Two52 and contributors. No code, graphics, sounds or levels are taken from either game.
 
 ## License
 
-**Stomp War's code is under the [MIT license](LICENSE).** That covers everything in `server/`, `shared/`, `client/` (except `client/vendor/`), `scripts/` and `tests/`, plus the level files in `assets/levels/` and the documentation.
+**Stomp War's code is under the [MIT license](LICENSE).** That covers everything in `server/`, `shared/`, `client/` (except `client/vendor/` and `client/phone/fonts/`), `scripts/` and `tests/`, plus the level files in `assets/levels/` and the documentation.
 
 The assets keep their own licenses:
 
@@ -198,6 +199,7 @@ The assets keep their own licenses:
 | `assets/sfx/` (512 Sound Effects) | CC0 1.0 |
 | `assets/music/` (Juhani Junkala's chiptunes) | CC0 1.0 |
 | `client/vendor/qrcode.js` | MIT, © Kazuhiko Arase |
+| `client/phone/fonts/` (Press Start 2P, VT323) | SIL Open Font License 1.1 |
 | `assets/announcer/*.wav` (Unreal Tournament 2004 voice lines) | © Epic Games. **Not covered by this project's license and not licensed for redistribution.** |
 
 **About the announcer sounds:** they are taken from a commercial game and come with no license. Don't publish them, for example in a public repository, a public Docker image or a public server, without Epic Games' permission. To share the game, replace them with sounds you're allowed to use. Put them in `assets/announcer/` with the same file names, or mount your own folder as described above.

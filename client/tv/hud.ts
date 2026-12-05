@@ -7,16 +7,18 @@ import { SLOT_COLORS } from '../common/slots.js';
 import { ARENA_X, ARENA_Y, type Sprites } from './arena.js';
 import type { Flake } from './effects.js';
 import type { Sheet } from './assets.js';
+import { THEME, drawDiamond, drawPanel, lineStyle, rgba } from './theme.js';
 
+// The panels sit against the overscan margin, 8 px clear of the arena (160 to 800).
 const PANEL = {
-  x: [48, 804], // left edges of the content (overscan: 48 px)
+  x: [48, 812], // left edges of the content (overscan: 48 px)
   y: [30, 278],
-  w: 108,
+  w: 100,
   h: 232,
 };
 
-/** Lives are small copies of the character: the body part of its first idle frame. */
-const ICON = { sx: 4, sy: 4, w: 24, h: 28, pitchX: 27, pitchY: 30, perRow: 4 };
+/** Lives are diamonds, 5 to a row: filled for the lives left, outlined for the ones lost (11.6). */
+const PIPS = { perRow: 5, pitch: 12, y: 92, rowH: 12 };
 
 /** wins: round wins per slot in this match. */
 export function drawHud(ctx: CanvasRenderingContext2D, sprites: Sprites, world: World, names: string[], wins: number[]): void {
@@ -27,37 +29,42 @@ export function drawHud(ctx: CanvasRenderingContext2D, sprites: Sprites, world: 
     const p = world.players[slot];
     if (!p) continue;
     const color = SLOT_COLORS[slot]!;
-
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
-    ctx.fillRect(x - 4, y, PANEL.w + 8, PANEL.h);
-    ctx.fillStyle = color;
-    ctx.fillRect(x - 4, y, PANEL.w + 8, 16);
-    font.draw(ctx, `P${slot + 1} ${names[slot] ?? ''}`, x, y + 3, { shadow: true });
-
     const out = p.lives === 0;
-    const idle = sprites.characters[slot]!.idle.image;
-    ctx.globalAlpha = out ? 0.3 : 1;
-    for (let i = 0; i < p.lives; i++) {
-      const ix = x + (i % ICON.perRow) * ICON.pitchX;
-      const iy = y + 22 + Math.floor(i / ICON.perRow) * ICON.pitchY;
-      ctx.drawImage(idle, ICON.sx, ICON.sy, ICON.w, ICON.h, ix, iy, ICON.w, ICON.h);
-    }
-    ctx.globalAlpha = 1;
 
-    if (out) font.draw(ctx, 'OUT', x + PANEL.w / 2, y + 40, { scale: 3, align: 'center', shadow: true });
-    font.draw(ctx, `KILLS ${p.kills}`, x, y + 122, { shadow: true });
-    font.draw(ctx, `WINS ${wins[slot] ?? 0}`, x, y + 136, { shadow: true });
+    // A dark panel with a glowing border in the player's color; dashed and dim once they're out.
+    drawPanel(ctx, x - 4, y, PANEL.w + 8, PANEL.h, out ? null : color);
+    font.draw(ctx, `P${slot + 1}`, x + 2, y + 7, { color });
+    font.draw(ctx, names[slot] ?? '', x + PANEL.w - 2, y + 7, { color, align: 'right' });
+
+    ctx.globalAlpha = out ? 0.25 : 1;
+    sprites.characters[slot]!.idle.draw(ctx, 0, x + PANEL.w / 2 - 32, y + 20, 2);
+    ctx.globalAlpha = 1;
+    if (out) font.draw(ctx, 'OUT', x + PANEL.w / 2, y + 40, { scale: 3, align: 'center', color: THEME.muted });
+
+    // Diamonds for the lives: as many as the round started with, or more after an extra life.
+    const total = Math.max(world.lives, p.lives);
+    for (let i = 0; i < total; i++) {
+      const row = Math.floor(i / PIPS.perRow);
+      const inRow = Math.min(PIPS.perRow, total - row * PIPS.perRow);
+      const cx = x + PANEL.w / 2 - ((inRow - 1) * PIPS.pitch) / 2 + (i % PIPS.perRow) * PIPS.pitch;
+      drawDiamond(ctx, Math.round(cx), y + PIPS.y + row * PIPS.rowH, i < p.lives ? color : THEME.lineDim, i < p.lives);
+    }
+
+    font.draw(ctx, 'KILLS', x + 2, y + 122, { color: THEME.muted });
+    font.draw(ctx, String(p.kills), x + PANEL.w - 2, y + 122, { align: 'right', color: THEME.text });
+    font.draw(ctx, 'WINS', x + 2, y + 136, { color: THEME.muted });
+    font.draw(ctx, String(wins[slot] ?? 0), x + PANEL.w - 2, y + 136, { align: 'right' });
 
     // The stored power-up with its uses left, then the passive ones that are running (5.2).
     if (p.item) {
-      sprites.powerUps[p.item].draw(ctx, 0, x - 4, y + 148);
-      if (p.uses > 1) font.draw(ctx, `X${p.uses}`, x + 28, y + 159, { shadow: true });
+      sprites.powerUps[p.item].draw(ctx, 0, x - 2, y + 148);
+      if (p.uses > 1) font.draw(ctx, `X${p.uses}`, x + 30, y + 159, { color: THEME.muted });
     }
     const passive: PowerUp[] = [];
     if (p.star > 0) passive.push('star');
     if (p.shield > 0) passive.push('shield');
     if (p.state === 'alive' && p.body.airJumps > 0) passive.push('doubleJump');
-    passive.forEach((kind, i) => sprites.powerUps[kind].draw(ctx, 0, x - 4 + i * 30, y + 184));
+    passive.forEach((kind, i) => sprites.powerUps[kind].draw(ctx, 0, x - 2 + i * 30, y + 184));
   }
 }
 
@@ -67,7 +74,7 @@ function nameOf(names: string[], slot: number): string {
 }
 
 function dim(ctx: CanvasRenderingContext2D, alpha: number): void {
-  ctx.fillStyle = `rgba(0, 0, 0, ${alpha})`;
+  ctx.fillStyle = rgba(THEME.void, alpha);
   ctx.fillRect(ARENA_X, ARENA_Y, 640, 480);
 }
 
@@ -78,13 +85,13 @@ function drawTable(ctx: CanvasRenderingContext2D, sprites: Sprites, names: strin
   // Columns 110 px apart from the right (the longest titles are 6 letters: 96 px at scale 2).
   const colX = (i: number) => ARENA_X + 570 - (columns.length - 1 - i) * 110;
   let y = top;
-  columns.forEach((c, i) => font.draw(ctx, c.title, colX(i), y, { scale: 2, align: 'center' }));
+  columns.forEach((c, i) => font.draw(ctx, c.title, colX(i), y, { scale: 2, align: 'center', color: THEME.accent }));
   y += 36;
   for (let slot = 0; slot < 4; slot++) {
     if (columns[0]!.values[slot] === null) continue;
     sprites.characters[slot]!.idle.draw(ctx, 0, nameX - 38, y - 10);
-    font.draw(ctx, names[slot] ?? '', nameX, y, { scale: 2, shadow: true });
-    columns.forEach((c, i) => font.draw(ctx, String(c.values[slot]), colX(i), y, { scale: 2, align: 'center', shadow: true }));
+    font.draw(ctx, names[slot] ?? '', nameX, y, { scale: 2, color: SLOT_COLORS[slot] });
+    columns.forEach((c, i) => font.draw(ctx, String(c.values[slot]), colX(i), y, { scale: 2, align: 'center', color: THEME.text }));
     y += 44;
   }
 }
@@ -96,8 +103,8 @@ export function drawResults(ctx: CanvasRenderingContext2D, sprites: Sprites, wor
   dim(ctx, 0.65);
   const winner = world.round.winner;
   const title = winner === null ? 'DRAW!' : `${nameOf(names, winner)} WINS THE ROUND`;
-  font.draw(ctx, title, cx, ARENA_Y + 80, { scale: 3, align: 'center', shadow: true });
-  font.draw(ctx, `FIRST TO ${roundsToWin} ${roundsToWin === 1 ? 'WIN' : 'WINS'}`, cx, ARENA_Y + 120, { scale: 2, align: 'center', shadow: true });
+  font.draw(ctx, title, cx, ARENA_Y + 80, { scale: 3, align: 'center', ...lineStyle(winner === null ? null : (SLOT_COLORS[winner] ?? null)) });
+  font.draw(ctx, `FIRST TO ${roundsToWin} ${roundsToWin === 1 ? 'WIN' : 'WINS'}`, cx, ARENA_Y + 120, { scale: 2, align: 'center', color: THEME.muted });
   const of = (value: (p: NonNullable<World['players'][number]>) => number) => world.players.map((p) => (p ? value(p) : null));
   drawTable(ctx, sprites, names, ARENA_Y + 180, [
     { title: 'WINS', values: of((p) => wins[p.slot] ?? 0) },
@@ -124,9 +131,9 @@ export function drawMatchResults(ctx: CanvasRenderingContext2D, sprites: Sprites
   if (view.winner !== null) {
     const pop = 1 + Math.round(Math.max(0, Math.sin(time * 4)));
     sprites.characters[view.winner]!.run.draw(ctx, time * 20, cx - 48, ARENA_Y + 20 - pop * 2, 3);
-    font.draw(ctx, `${nameOf(names, view.winner)} WINS!`, cx, ARENA_Y + 130, { scale: 4, align: 'center', shadow: true });
+    font.draw(ctx, `${nameOf(names, view.winner)} WINS!`, cx, ARENA_Y + 130, { scale: 4, align: 'center', ...lineStyle(SLOT_COLORS[view.winner] ?? null) });
   } else {
-    font.draw(ctx, 'MATCH OVER', cx, ARENA_Y + 110, { scale: 4, align: 'center', shadow: true });
+    font.draw(ctx, 'MATCH OVER', cx, ARENA_Y + 110, { scale: 4, align: 'center', split: true, glow: THEME.accent });
   }
   drawTable(ctx, sprites, names, ARENA_Y + 200, [
     { title: 'WINS', values: view.wins },
@@ -145,6 +152,6 @@ export function drawPaused(ctx: CanvasRenderingContext2D, sprites: Sprites): voi
   const { font } = sprites;
   const cx = ARENA_X + 320;
   dim(ctx, 0.6);
-  font.draw(ctx, 'PAUSED', cx, ARENA_Y + 180, { scale: 6, align: 'center', shadow: true });
-  font.draw(ctx, 'HOST: RESUME OR END MATCH', cx, ARENA_Y + 270, { scale: 2, align: 'center', shadow: true });
+  font.draw(ctx, 'PAUSED', cx, ARENA_Y + 180, { scale: 6, align: 'center', split: true, glow: THEME.accent });
+  font.draw(ctx, 'HOST: RESUME OR END MATCH', cx, ARENA_Y + 270, { scale: 2, align: 'center', color: THEME.muted });
 }

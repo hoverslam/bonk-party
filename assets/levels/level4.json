@@ -1,7 +1,7 @@
 {
   "name": "Spike Pit",
   "background": "Gray",
-  "terrain": "autumn",
+  "terrain": "stone",
   "platforms": "chain",
   "music": "level4",
   "wrapX": true,
