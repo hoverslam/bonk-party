@@ -900,7 +900,7 @@ HTTPS is optional. If the host or a proxy in front of it provides HTTPS, the gam
 ├── package.json            dev tools only: typescript (Playwright for the browser test is installed separately)
 ├── tsconfig.json
 ├── docs/                   DESIGN.md (this document) and PLAYING.md (how to play, for players)
-├── scripts/                build helpers: copying static client files, gzip copies for the image
+├── scripts/                build helpers (copying static client files, gzip copies for the image) and deploy.sh (push the image to ghcr.io)
 ├── server/                 Node server: static files and caching, rooms, WebSocket, limits
 ├── shared/                 game logic with no browser code: physics, rules, bots, streaks, level loading
 ├── client/
