@@ -53,7 +53,9 @@ export function drawResults(ctx: CanvasRenderingContext2D, sprites: Sprites, wor
   ctx.fillRect(ARENA_X, ARENA_Y, 640, 480);
 
   const winner = world.round.winner;
-  const title = winner === null ? 'DRAW!' : `${names[winner]} WINS THE ROUND`;
+  // Bots are all called CPU: the winner's slot tells them apart.
+  const name = winner === null ? '' : names[winner] === 'CPU' ? `P${winner + 1} CPU` : names[winner];
+  const title = winner === null ? 'DRAW!' : `${name} WINS THE ROUND`;
   font.draw(ctx, title, cx, ARENA_Y + 90, { scale: 3, align: 'center', shadow: true });
 
   const cols = { name: ARENA_X + 70, kills: ARENA_X + 340, deaths: ARENA_X + 440, streak: ARENA_X + 560 };

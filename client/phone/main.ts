@@ -9,6 +9,7 @@ import {
   type JoinedMsg,
   type Phase,
   type PongMsg,
+  type Settings,
   type StateMsg,
 } from '../../shared/protocol.js';
 import { CHARACTER_NAMES, SLOT_COLORS, characterIdleUrl } from '../common/slots.js';
@@ -88,7 +89,12 @@ const PHASE_TEXT: Partial<Record<Phase, string>> = {
 
 function onState(msg: StateMsg): void {
   $('host-badge').hidden = !msg.isHost;
-  $('start-button').hidden = !(msg.isHost && msg.phase === 'lobby');
+  const hostLobby = msg.isHost && msg.phase === 'lobby';
+  const start = $<HTMLButtonElement>('start-button');
+  start.hidden = !hostLobby;
+  start.disabled = !msg.canStart;
+  $('settings').hidden = !(hostLobby && msg.settings);
+  if (msg.settings) showSettings(msg.settings);
   const lives = $('lives');
   lives.hidden = msg.lives === null;
   lives.textContent = `♥ ${msg.lives ?? ''}`;
@@ -97,7 +103,7 @@ function onState(msg: StateMsg): void {
   pad.classList.toggle('out', msg.phase === 'out');
 
   let text = PHASE_TEXT[msg.phase] ?? '';
-  if (msg.phase === 'lobby' && msg.isHost) text = "You're the host";
+  if (hostLobby) text = msg.canStart ? "You're the host" : 'Need a 2nd player';
   if (msg.dead) text = 'Respawning…';
   $('phase').textContent = text;
 
@@ -107,6 +113,14 @@ function onState(msg: StateMsg): void {
     showMessage(`${title}\n\nKills ${s.kills} · Deaths ${s.deaths} · Best streak ${s.bestStreak}`);
   } else if (state.joined && messageText.textContent?.includes('Best streak')) {
     hideMessage();
+  }
+}
+
+/** Marks the current choice of every setting. */
+function showSettings(settings: Settings): void {
+  for (const choice of document.querySelectorAll<HTMLElement>('#settings .choice')) {
+    const value = settings[choice.dataset.setting as keyof Settings];
+    for (const button of choice.querySelectorAll<HTMLButtonElement>('button')) button.classList.toggle('on', button.dataset.value === value);
   }
 }
 
@@ -298,6 +312,11 @@ pad.addEventListener(
   { passive: false },
 );
 $('start-button').addEventListener('click', () => conn.send({ t: 'start' }));
+$('settings').addEventListener('click', (e) => {
+  const button = (e.target as Element).closest<HTMLButtonElement>('.choice button');
+  const setting = button?.closest<HTMLElement>('.choice')?.dataset.setting;
+  if (button && setting) conn.send({ t: 'settings', [setting]: button.dataset.value });
+});
 pad.addEventListener('contextmenu', (e) => e.preventDefault());
 window.addEventListener('blur', releaseAll);
 

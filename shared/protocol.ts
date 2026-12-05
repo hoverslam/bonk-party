@@ -32,6 +32,14 @@ export function cleanName(value: unknown): string {
   return value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, NAME_MAX);
 }
 
+/** Host settings (3.7). More come with the match flow (M7). */
+export type CpuPlayers = 'fill' | 'off';
+export interface Settings {
+  /** 'fill': bots take every slot no human has at the start of a round (6). */
+  cpuPlayers: CpuPlayers;
+}
+export const DEFAULT_SETTINGS: Settings = { cpuPlayers: 'fill' };
+
 export type Phase = 'lobby' | 'countdown' | 'play' | 'paused' | 'out' | 'results';
 
 export type ErrorCode =
@@ -108,6 +116,13 @@ export interface PingMsg {
   slot: number;
 }
 
+/** Host only: change settings in the lobby. Only the fields that change. */
+export interface SettingsMsg {
+  t: 'settings';
+  cpuPlayers?: CpuPlayers;
+  slot: number;
+}
+
 // --- TV -> phone (`to` picks one phone, no `to` means every phone) ---------------
 
 export interface StateMsg {
@@ -121,6 +136,9 @@ export interface StateMsg {
   dead?: boolean;
   /** With phase 'results': this player's round (11.4). */
   stats?: RoundStats;
+  /** In the lobby: the current settings, and whether Start can be pressed (11.4). */
+  settings?: Settings;
+  canStart?: boolean;
 }
 
 export interface RoundStats {

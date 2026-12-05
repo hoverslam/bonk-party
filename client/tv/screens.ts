@@ -1,7 +1,7 @@
 // TV start and lobby screens (DESIGN.md 11.3), drawn on the 960x540 canvas.
 // Everything important stays inside the 5% overscan margin (48 x 27 px).
 
-import { Button } from '../../shared/protocol.js';
+import { Button, type Settings } from '../../shared/protocol.js';
 import { SLOT_COLORS } from '../common/slots.js';
 import type { Sheet } from './assets.js';
 import type { PixelFont } from './font.js';
@@ -16,8 +16,10 @@ export interface Gfx {
 }
 
 export interface SlotView {
-  /** null: nobody has joined this slot. */
+  /** null: no phone has joined this slot. */
   name: string | null;
+  /** A keyboard player uses this slot (10.3). */
+  keyboard: boolean;
   connected: boolean;
   host: boolean;
   buttons: number;
@@ -28,6 +30,7 @@ export interface LobbyView {
   code: string;
   qr: HTMLCanvasElement | null;
   slots: SlotView[];
+  settings: Settings;
 }
 
 /** Tiled background, scrolling slowly diagonally. */
@@ -72,13 +75,18 @@ export function drawLobby(ctx: CanvasRenderingContext2D, gfx: Gfx, view: LobbyVi
   font.draw(ctx, 'ROOM CODE', cx, 396, { scale: 2, align: 'center', shadow: true });
   font.draw(ctx, view.code || '----', cx, 424, { scale: 5, align: 'center', shadow: true });
 
-  view.slots.forEach((slot, i) => drawSlot(ctx, gfx, slot, i, CARD.x[i % 2]!, CARD.y[i >> 1]!, time));
+  view.slots.forEach((slot, i) => drawSlot(ctx, gfx, slot, view.settings, i, CARD.x[i % 2]!, CARD.y[i >> 1]!, time));
+
+  // The host's current settings (11.3).
+  const cpu = view.settings.cpuPlayers === 'fill' ? 'FILL TO 4' : 'OFF';
+  font.draw(ctx, `CPU PLAYERS: ${cpu}`, CARD.x[0]!, CARD.y[1]! + CARD.h + 14, { scale: 2, shadow: true });
 }
 
-function drawSlot(ctx: CanvasRenderingContext2D, gfx: Gfx, slot: SlotView, i: number, x: number, y: number, time: number): void {
+function drawSlot(ctx: CanvasRenderingContext2D, gfx: Gfx, slot: SlotView, settings: Settings, i: number, x: number, y: number, time: number): void {
   const { font } = gfx;
   const color = SLOT_COLORS[i]!;
-  const joined = slot.name !== null;
+  const joined = slot.name !== null || slot.keyboard;
+  const connected = slot.connected || (slot.name === null && slot.keyboard);
 
   ctx.fillStyle = 'rgba(0, 0, 0, 0.5)';
   ctx.fillRect(x, y, CARD.w, CARD.h);
@@ -87,7 +95,9 @@ function drawSlot(ctx: CanvasRenderingContext2D, gfx: Gfx, slot: SlotView, i: nu
   font.draw(ctx, `P${i + 1}`, x + 6, y + 2, { scale: 2, shadow: true });
   if (slot.host) font.draw(ctx, 'HOST', x + CARD.w - 6, y + 2, { scale: 2, align: 'right', shadow: true });
 
-  font.draw(ctx, joined ? slot.name! : 'CPU', x + CARD.w / 2, y + 32, { scale: 2, align: 'center', shadow: true });
+  // An empty slot is played by a bot if CPU players are on (6).
+  const label = slot.name ?? (slot.keyboard ? 'KEYBOARD' : settings.cpuPlayers === 'fill' ? 'CPU' : 'OPEN');
+  font.draw(ctx, label, x + CARD.w / 2, y + 32, { scale: 2, align: 'center', shadow: true });
 
   // The character reacts to the phone's buttons: run while left or right is held, jump pose while jump is held.
   const anim = gfx.characters[i]!;
@@ -95,14 +105,14 @@ function drawSlot(ctx: CanvasRenderingContext2D, gfx: Gfx, slot: SlotView, i: nu
   const right = (slot.buttons & Button.Right) !== 0;
   const sheet = slot.buttons & Button.Jump ? anim.jump : left !== right ? anim.run : anim.idle;
   const frame = joined ? time * gfx.fps : 0;
-  ctx.globalAlpha = joined && slot.connected ? 1 : 0.35;
+  ctx.globalAlpha = joined && connected ? 1 : 0.35;
   sheet.draw(ctx, frame, x + CARD.w / 2 - 48, y + 54, 3, slot.facingLeft);
   ctx.globalAlpha = 1;
 
   const bottom = y + CARD.h - 22;
   if (!joined) {
     font.draw(ctx, 'SCAN TO JOIN', x + CARD.w / 2, bottom + 4, { align: 'center', shadow: true });
-  } else if (!slot.connected) {
+  } else if (!connected) {
     font.draw(ctx, 'RECONNECTING', x + CARD.w / 2, bottom + 4, { align: 'center', shadow: true });
   } else {
     drawButtons(ctx, font, slot.buttons, color, x + CARD.w / 2, bottom);

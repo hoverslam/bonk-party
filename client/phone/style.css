@@ -189,6 +189,49 @@ body {
   text-transform: uppercase;
 }
 
+#start-button:disabled {
+  opacity: 0.4;
+}
+
+/* Host settings in the lobby (3.7), between the d-pad and the face buttons. */
+#settings {
+  position: absolute;
+  top: 60px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+}
+
+.setting-name {
+  opacity: 0.75;
+}
+
+.choice {
+  display: flex;
+  border: 2px solid var(--slot);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.choice button {
+  font: inherit;
+  font-size: 15px;
+  font-weight: 700;
+  padding: 7px 14px;
+  border: 0;
+  background: transparent;
+  color: var(--fg);
+}
+
+.choice button.on {
+  background: var(--slot);
+  color: #111;
+}
+
 #lag {
   opacity: 0.6;
   font-variant-numeric: tabular-nums;

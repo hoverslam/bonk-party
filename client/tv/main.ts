@@ -1,11 +1,13 @@
 // TV page: creates the room, shows the start and lobby screens, and runs the game.
 
+import { Bots } from '../../shared/bots.js';
 import { addPlayer, createWorld, stepWorld, type World } from '../../shared/game.js';
 import { parseLevel, type LevelData } from '../../shared/level.js';
 import { UPDATES_PER_SECOND, type Input } from '../../shared/physics.js';
 import {
   BUTTON_MASK,
   Button,
+  DEFAULT_SETTINGS,
   SLOT_COUNT,
   type BuzzMsg,
   type CreatedMsg,
@@ -14,6 +16,8 @@ import {
   type PingMsg,
   type PlayerMsg,
   type PongMsg,
+  type Settings,
+  type SettingsMsg,
   type StateMsg,
 } from '../../shared/protocol.js';
 import { Connection } from '../common/socket.js';
@@ -28,7 +32,7 @@ import { renderQr } from './qr.js';
 import { drawLobby, drawStart, type SlotView } from './screens.js';
 import { setupStage } from './stage.js';
 
-type ServerMsg = CreatedMsg | PlayerMsg | InputMsg | PingMsg | ErrorMsg | { t: 'start'; slot: number };
+type ServerMsg = CreatedMsg | PlayerMsg | InputMsg | PingMsg | ErrorMsg | SettingsMsg | { t: 'start'; slot: number };
 
 const canvas = document.getElementById('screen') as HTMLCanvasElement;
 const ctx = canvas.getContext('2d')!;
@@ -50,7 +54,8 @@ const state = {
   code: '',
   joinUrl: '',
   qr: null as HTMLCanvasElement | null,
-  slots: Array.from({ length: SLOT_COUNT }, (): SlotView => ({ name: null, connected: false, host: false, buttons: 0, facingLeft: false })),
+  slots: Array.from({ length: SLOT_COUNT }, (): SlotView => ({ name: null, keyboard: false, connected: false, host: false, buttons: 0, facingLeft: false })),
+  settings: { ...DEFAULT_SETTINGS } as Settings,
 };
 
 /** The round being played. Until levels and rounds-to-win come, every round is in Meadow. */
@@ -64,6 +69,9 @@ interface Game {
   owners: (string | null)[];
   /** Slots whose phone player left during the round: the character stands still. */
   abandoned: boolean[];
+  /** Slots played by CPU players (6), and the bots playing them. */
+  cpu: boolean[];
+  bots: Bots | null;
   /** performance.now() when the results screen ends; 0 while playing. */
   resultsUntil: number;
 }
@@ -71,6 +79,9 @@ interface Game {
 let game: Game | null = null;
 let manifest: Manifest | null = null;
 const inputs = new Inputs();
+inputs.onKeyboardPlayer = () => {
+  if (state.screen === 'lobby') sendStates(); // a keyboard player counts for Start
+};
 const effects = new Effects();
 
 /** For browser tests (DESIGN.md 15): look at the running game from the outside. */
@@ -123,6 +134,9 @@ function handleMessage(msg: ServerMsg): void {
     case 'start':
       if (state.screen === 'lobby') void startGame();
       break;
+    case 'settings':
+      onSettings(msg);
+      break;
     case 'error':
       // 'replaced': this room was opened in another tab. Stop, so the two don't keep taking it from each other.
       conn.stop();
@@ -162,7 +176,29 @@ function onPlayer(msg: PlayerMsg): void {
   if (game && game.owners[msg.slot] !== null && game.world.players[msg.slot] && msg.name !== game.owners[msg.slot]) {
     game.abandoned[msg.slot] = true;
   }
-  if (msg.name !== null && msg.connected) sendState(msg.slot);
+  if (state.screen === 'lobby') sendStates(); // who can start may have changed
+  else if (msg.name !== null && msg.connected) sendState(msg.slot);
+}
+
+/** The host changed a setting on their phone (3.7). Settings only change in the lobby. */
+function onSettings(msg: SettingsMsg): void {
+  if (state.screen !== 'lobby') return;
+  if (msg.cpuPlayers === 'fill' || msg.cpuPlayers === 'off') state.settings.cpuPlayers = msg.cpuPlayers;
+  sendStates();
+}
+
+/** Slots with a human: a phone, or a keyboard player (10.3). */
+function humanSlots(): number[] {
+  return state.slots.flatMap((s, slot) => (s.name !== null || inputs.keyboardSlots.has(slot) ? [slot] : []));
+}
+
+/**
+ * A round needs at least 2 players: with CPU players on, one human is enough, bots fill the rest;
+ * with them off, two humans are needed (6). Bots never play without a human.
+ */
+function canStart(): boolean {
+  const humans = humanSlots().length;
+  return humans >= 1 && (state.settings.cpuPlayers === 'fill' || humans >= 2);
 }
 
 /** True if the phone in this slot controls the character in it. */
@@ -172,15 +208,19 @@ function phoneControls(slot: number): boolean {
   return game.owners[slot] !== null && game.owners[slot] === state.slots[slot]!.name && !game.abandoned[slot];
 }
 
-/** Player names for the HUD and results: the phone name, or P1/P2 for keyboard players. */
+/** Player names for the HUD and results: the phone name, CPU for bots, or P1/P2 for keyboard players. */
 function names(): string[] {
-  return state.slots.map((_, slot) => game?.owners[slot] ?? `P${slot + 1}`);
+  return state.slots.map((_, slot) => (game?.cpu[slot] ? 'CPU' : (game?.owners[slot] ?? `P${slot + 1}`)));
 }
 
 function sendState(slot: number): void {
   const info = state.slots[slot];
   if (!info || info.name === null) return;
   const st: StateMsg = { t: 'st', to: slot, phase: 'lobby', lives: null, item: null, isHost: info.host };
+  if (state.screen !== 'game') {
+    st.settings = state.settings;
+    st.canStart = canStart();
+  }
   const p = game?.world.players[slot];
   if (game && p && phoneControls(slot)) {
     st.lives = p.lives;
@@ -199,6 +239,10 @@ function sendState(slot: number): void {
     }
   }
   conn.send(st);
+}
+
+function sendStates(): void {
+  for (let slot = 0; slot < SLOT_COUNT; slot++) sendState(slot);
 }
 
 function buzz(slot: number, pattern: number): void {
@@ -226,7 +270,7 @@ function pressOk(): void {
 let loadingGame = false;
 
 async function startGame(): Promise<void> {
-  if (!manifest || loadingGame) return;
+  if (!manifest || loadingGame || !canStart()) return;
   loadingGame = true;
   try {
     const res = await fetch('/assets/levels/level1.json');
@@ -235,15 +279,20 @@ async function startGame(): Promise<void> {
     const arena = await loadArena(manifest, level);
     if (state.screen !== 'lobby') return;
     const world = createWorld(level);
+    const humans = humanSlots();
     const owners: (string | null)[] = [];
+    const cpu: boolean[] = [];
     for (let slot = 0; slot < SLOT_COUNT; slot++) {
-      const name = state.slots[slot]!.name;
-      owners.push(name);
-      if (name !== null || inputs.keyboardSlots.has(slot)) addPlayer(world, slot);
+      owners.push(state.slots[slot]!.name);
+      cpu.push(!humans.includes(slot) && state.settings.cpuPlayers === 'fill');
+      if (humans.includes(slot) || cpu[slot]) addPlayer(world, slot);
       inputs.take(slot); // forget Jump presses made in the lobby
     }
+    // Difficulty becomes a host setting with the other settings (M7); until then Normal.
+    const cpuSlots = cpu.flatMap((isCpu, slot) => (isCpu ? [slot] : []));
+    const bots = cpuSlots.length > 0 ? new Bots(level, cpuSlots, 'normal') : null;
     effects.reset();
-    game = { world, arena, owners, abandoned: owners.map(() => false), resultsUntil: 0 };
+    game = { world, arena, owners, abandoned: owners.map(() => false), cpu, bots, resultsUntil: 0 };
     setScreen('game');
   } catch (err) {
     showError(err);
@@ -256,7 +305,7 @@ function setScreen(screen: typeof state.screen): void {
   state.screen = screen;
   if (screen !== 'game') game = null;
   updateOverlay();
-  for (let slot = 0; slot < SLOT_COUNT; slot++) sendState(slot);
+  sendStates();
 }
 
 window.addEventListener('keydown', (e) => {
@@ -280,14 +329,13 @@ const IDLE: Input = { held: 0, jumpPressed: false };
 
 function updateGame(g: Game): void {
   const { world } = g;
-  stepWorld(
-    world,
-    state.slots.map((_, slot) => {
-      const input = inputs.take(slot);
-      // A character whose phone player left stands still; keyboard players keep their keys.
-      return g.abandoned[slot] && !inputs.keyboardSlots.has(slot) ? IDLE : input;
-    }),
-  );
+  const frame = state.slots.map((_, slot) => {
+    const input = inputs.take(slot);
+    // A character whose phone player left stands still; keyboard players keep their keys.
+    return g.abandoned[slot] && !inputs.keyboardSlots.has(slot) ? IDLE : input;
+  });
+  g.bots?.update(world, frame);
+  stepWorld(world, frame);
   effects.update(world);
 
   // Tell the phones what happened to them (10.1): vibrate, lives, dead or out.
@@ -366,7 +414,10 @@ async function main(): Promise<void> {
         if (left !== ((slot.buttons & Button.Right) !== 0)) slot.facingLeft = left;
       });
       if (state.screen === 'start') drawStart(ctx, lobbyGfx, time);
-      else drawLobby(ctx, lobbyGfx, { code: state.code, qr: state.qr, slots: state.slots }, time);
+      else {
+        state.slots.forEach((slot, i) => (slot.keyboard = inputs.keyboardSlots.has(i)));
+        drawLobby(ctx, lobbyGfx, { code: state.code, qr: state.qr, slots: state.slots, settings: state.settings }, time);
+      }
     }
     requestAnimationFrame(frame);
   };
