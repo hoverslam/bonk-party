@@ -47,7 +47,7 @@ export function drawBackground(ctx: CanvasRenderingContext2D, img: HTMLImageElem
 
 export function drawStart(ctx: CanvasRenderingContext2D, gfx: Gfx, time: number): void {
   drawBackground(ctx, darkBackground(gfx.background), time);
-  gfx.font.draw(ctx, 'STOMP WAR', WIDTH / 2, 140, { scale: 8, align: 'center', split: true, glow: THEME.accent });
+  gfx.font.draw(ctx, 'BONK PARTY', WIDTH / 2, 140, { scale: 8, align: 'center', split: true, glow: THEME.accent });
   // Four characters running in place under the title.
   gfx.characters.forEach((c, i) => c.run.draw(ctx, time * gfx.fps + i * 3, WIDTH / 2 - 200 + i * 100, 250, 3, i >= 2));
   if (Math.floor(time * 2) % 2 === 0) {
@@ -65,7 +65,7 @@ const SETTINGS_BOX = { y: 410, rowH: 18 };
 export function drawLobby(ctx: CanvasRenderingContext2D, gfx: Gfx, view: LobbyView, time: number): void {
   const { font } = gfx;
   drawBackground(ctx, darkBackground(gfx.background), time);
-  font.draw(ctx, 'STOMP WAR', WIDTH / 2, 36, { scale: 4, align: 'center', split: true, glow: THEME.accent });
+  font.draw(ctx, 'BONK PARTY', WIDTH / 2, 36, { scale: 4, align: 'center', split: true, glow: THEME.accent });
 
   // QR code on a white card in two silver rings, at the largest whole number of pixels per module.
   const ring = (inset: number, color: string) =>

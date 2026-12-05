@@ -30,8 +30,8 @@ const messageEl = $('message');
 const messageText = $('message-text');
 const messageButton = $<HTMLButtonElement>('message-button');
 
-const NAME_KEY = 'stomp-war:name';
-const tokenKey = (code: string) => `stomp-war:token:${code}`;
+const NAME_KEY = 'bonk-party:name';
+const tokenKey = (code: string) => `bonk-party:token:${code}`;
 
 const INPUT_REPEAT_MS = 250; // 12.4: repeat so a lost message can't leave a button stuck
 const PING_MS = 2000;

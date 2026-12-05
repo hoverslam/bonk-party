@@ -64,7 +64,7 @@ describe('the real pages and assets', () => {
   test('pages are sent compressed to browsers that accept gzip', async () => {
     const res = await request(base, '/', { 'Accept-Encoding': 'gzip, deflate' });
     assert.equal(res.headers['content-encoding'], 'gzip');
-    assert.match(gunzipSync(res.body).toString(), /<title>Stomp War<\/title>/);
+    assert.match(gunzipSync(res.body).toString(), /<title>Bonk Party<\/title>/);
   });
 
   test('assets: the current version is cached for 7 days, other addresses are checked each time', async () => {
@@ -99,7 +99,7 @@ describe('the real pages and assets', () => {
 describe('gzip copies and the assets version', () => {
   let dir: string;
   before(() => {
-    dir = mkdtempSync(join(tmpdir(), 'stomp-war-static-'));
+    dir = mkdtempSync(join(tmpdir(), 'bonk-party-static-'));
     mkdirSync(join(dir, 'dist/client/tv'), { recursive: true });
     mkdirSync(join(dir, 'assets/levels'), { recursive: true });
     writeFileSync(join(dir, 'dist/client/tv/index.html'), '<meta name="assets" content="%ASSETS%">');

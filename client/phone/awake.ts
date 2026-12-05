@@ -14,7 +14,7 @@ export function playAwakeVideo(): void {
   if (!video) {
     video = document.createElement('video');
     video.setAttribute('playsinline', '');
-    video.setAttribute('title', 'Stomp War');
+    video.setAttribute('title', 'Bonk Party');
     video.loop = true;
     for (const [type, src] of [
       ['video/webm', WEBM],

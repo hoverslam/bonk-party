@@ -53,8 +53,8 @@ test('four phones join, then a match against bots is played to the end', { timeo
       await phone.waitForSelector('#pad:not([hidden])');
       phones.push({ context, page: phone });
     }
-    await tv.waitForFunction(() => window.stompWar.slots.every((s) => s.name && s.connected));
-    assert.deepEqual(await tv.evaluate(() => window.stompWar.slots.map((s) => s.name)), ['P1', 'P2', 'P3', 'P4']);
+    await tv.waitForFunction(() => window.bonkParty.slots.every((s) => s.name && s.connected));
+    assert.deepEqual(await tv.evaluate(() => window.bonkParty.slots.map((s) => s.name)), ['P1', 'P2', 'P3', 'P4']);
 
     // Phones 2-4 hold Right: the TV sees it on that player's slot. (The host's phone shows the settings
     // in the lobby instead of the buttons; it is checked through the settings below.)
@@ -65,27 +65,27 @@ test('four phones join, then a match against bots is played to the end', { timeo
         const down = new PointerEvent('pointerdown', { pointerId: 1, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, bubbles: true, pointerType: 'touch' });
         document.getElementById('pad').dispatchEvent(down);
       });
-      await tv.waitForFunction((slot) => (window.stompWar.slots[slot].buttons & 2) !== 0, i);
+      await tv.waitForFunction((slot) => (window.bonkParty.slots[slot].buttons & 2) !== 0, i);
     }
 
     // --- Three leave; the host plays against bots ---
     for (const { context } of phones.slice(1)) await context.close();
-    await tv.waitForFunction(() => window.stompWar.slots.slice(1).every((s) => s.name === null));
+    await tv.waitForFunction(() => window.bonkParty.slots.slice(1).every((s) => s.name === null));
     const host = phones[0].page;
     await host.waitForSelector('#settings .choice button');
     const set = async (key, value) => {
       await host.tap(`#settings .choice[data-setting="${key}"] button[data-value="${value}"]`);
-      await tv.waitForFunction(([k, v]) => String(window.stompWar.settings[k]) === v, [key, value]);
+      await tv.waitForFunction(([k, v]) => String(window.bonkParty.settings[k]) === v, [key, value]);
     };
     await set('lives', '1');
     await set('roundsToWin', '1');
     await set('difficulty', 'hard');
     await set('cpuPlayers', 'fill');
     await host.tap('#start-button');
-    await tv.waitForFunction(() => window.stompWar.screen === 'game');
+    await tv.waitForFunction(() => window.bonkParty.screen === 'game');
 
-    await tv.waitForFunction(() => window.stompWar.match?.over, null, { timeout: 240_000, polling: 250 });
-    const result = await tv.evaluate(() => ({ winner: window.stompWar.match.over.winner, wins: window.stompWar.match.wins }));
+    await tv.waitForFunction(() => window.bonkParty.match?.over, null, { timeout: 240_000, polling: 250 });
+    const result = await tv.evaluate(() => ({ winner: window.bonkParty.match.over.winner, wins: window.bonkParty.match.wins }));
     if (result.winner !== null) assert.equal(result.wins[result.winner], 1, 'the winner has the round win');
     await host.waitForFunction(() => !document.getElementById('message').hidden);
 

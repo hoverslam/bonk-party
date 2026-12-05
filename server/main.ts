@@ -6,7 +6,7 @@ const config = loadConfig();
 const { server, version } = createApp({ publicUrl: config.publicUrl, limits: config.limits, trustProxy: config.trustProxy });
 
 server.listen(config.port, () => {
-  log.info(`Stomp War listening on port ${config.port}${config.publicUrl ? `, public URL ${config.publicUrl}` : ''}, assets version ${version}`);
+  log.info(`Bonk Party listening on port ${config.port}${config.publicUrl ? `, public URL ${config.publicUrl}` : ''}, assets version ${version}`);
   const l = config.limits;
   log.info(
     `Limits: ${l.maxRooms} rooms, ${l.maxConnections} connections, ${l.maxConnectionsPerIp} connections and ${l.maxRoomsPerIp} rooms per address; ` +

@@ -1,4 +1,4 @@
-# Stomp War — Design Document
+# Bonk Party — Design Document
 
 An original browser game inspired by **Mario War** (Samuele Poletto, DOS, 2002): up to four players on one screen, stomping on each other's heads until one is left standing. The game runs in a browser on a TV or monitor, and players use their phones as controllers. Everything ships as one small Docker image that can be hosted as a web app anywhere.
 
@@ -968,5 +968,5 @@ The game is built one milestone at a time, in this order. Each milestone builds 
 - **Music:** *5 Chiptunes (Action)* and *4 Chiptunes (Adventure)* by Juhani Junkala (SubspaceAudio) — https://opengameart.org/content/5-chiptunes-action and https://opengameart.org/content/4-chiptunes-adventure
 - **QR codes:** *qrcode-generator* by Kazuhiko Arase (MIT license)
 - **Fonts:** *Press Start 2P* by CodeMan38 and *VT323* by Peter Hull, both under the SIL Open Font License 1.1
-- **Announcer voice lines:** the *Unreal Tournament 2004* announcer, © Epic Games, from The Sounds Resource — https://sounds.spriters-resource.com/pc_computer/unrealtournament2004/asset/417097/ . Not covered by the project's license and not licensed for redistribution (see the README).
+- **Announcer voice lines:** the *Unreal Tournament 2004* announcer, © Epic Games, from The Sounds Resource — https://sounds.spriters-resource.com/pc_computer/unrealtournament2004/asset/417097/ . Not covered by the project's license.
 - **No Nintendo names, characters, graphics or sounds are used.**

@@ -52,7 +52,7 @@ const statusEl = document.getElementById('status')!;
 setupStage(document.getElementById('stage')!, overlay);
 
 // The room survives a page reload: the server keeps it for 60 s (12.3).
-const ROOM_KEY = 'stomp-war:tv-room';
+const ROOM_KEY = 'bonk-party:tv-room';
 const RESULTS_MS = 5000; // 3.1
 const MATCH_RESULTS_MS = 10000;
 /** All humans gone for this long during a match: back to the lobby (3.1, 12.3). */
@@ -126,7 +126,7 @@ let streakConfig: StreakConfig = DEFAULT_STREAKS;
 const announcer = new Announcer(audio, (slot) => displayName(slot));
 
 /** For browser tests (DESIGN.md 15): look at the running game from the outside. */
-(window as unknown as { stompWar: object }).stompWar = {
+(window as unknown as { bonkParty: object }).bonkParty = {
   get game() {
     return game;
   },

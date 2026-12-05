@@ -1,4 +1,4 @@
-# How to play Stomp War
+# How to play Bonk Party
 
 Up to four players share one screen and jump on each other's heads. The last one standing wins the round. The game runs on the TV, and your phone is the controller. There's no app to install.
 
