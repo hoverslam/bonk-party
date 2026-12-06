@@ -521,6 +521,8 @@ The files go in `assets/music/` under short names and are assigned in `assets/mu
 
 - Sound plays **only on the TV**. Phones stay silent apart from vibration.
 - The TV page asks for one OK press on the remote before starting, because browsers block sound until the user interacts with the page. The same press switches the page to fullscreen.
+- The press is taken from a key press (Enter, or the remote's OK) or a click. It is not taken from the moment a finger touches down: browsers only count a touch as a user action once the finger lifts, so on tablets and on Silk sound and fullscreen would be refused.
+- If sound or fullscreen are still refused, every later tap, click or key press on the TV tries again until both work.
 - Separate volume levels for sound effects, announcer and music, set in `assets/audio.json`.
 
 ---

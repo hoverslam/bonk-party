@@ -49,7 +49,12 @@ export class Audio {
     }
   }
 
-  /** The OK press (9.3): from now on, sound plays. */
+  /** True once the browser lets sound play (or there is no Web Audio to unlock). */
+  get unlocked(): boolean {
+    return !this.ctx || this.ctx.state === 'running';
+  }
+
+  /** The OK press (9.3): from now on, sound plays. Only works inside a user gesture; safe to call again. */
   unlock(): void {
     void this.ctx?.resume().catch(() => {});
     const track = this.currentTrack && this.tracks.get(this.currentTrack);

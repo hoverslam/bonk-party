@@ -374,9 +374,30 @@ function updateOverlay(): void {
 /** Start screen: one OK press unlocks sound and goes fullscreen (9.3, 13.5). */
 function pressOk(): void {
   if (state.screen !== 'start') return;
-  audio.unlock();
-  document.documentElement.requestFullscreen?.().catch(() => {});
+  unlockFromGesture();
   setScreen('lobby');
+}
+
+let fullscreenDone = false;
+
+/**
+ * Sound and fullscreen are only allowed inside a user gesture (9.3). Called from click and keydown
+ * handlers: a touch only counts when the finger lifts, so pointerdown would be refused on tablets.
+ */
+function unlockFromGesture(): void {
+  audio.unlock();
+  if (fullscreenDone || document.fullscreenElement) return;
+  const root = document.documentElement as HTMLElement & { webkitRequestFullscreen?: () => Promise<void> | void };
+  const request = root.requestFullscreen?.bind(root) ?? root.webkitRequestFullscreen?.bind(root);
+  Promise.resolve(request?.()).then(
+    () => (fullscreenDone = true),
+    () => {},
+  );
+}
+
+/** If the OK press didn't manage it, every later tap, click or key press tries again until it works. */
+function retryUnlock(): void {
+  if (state.screen !== 'start' && (!audio.unlocked || !fullscreenDone)) unlockFromGesture();
 }
 
 let loadingGame = false;
@@ -542,6 +563,8 @@ function setScreen(screen: typeof state.screen): void {
   sendStates();
 }
 
+window.addEventListener('keydown', retryUnlock);
+window.addEventListener('click', retryUnlock);
 window.addEventListener('keydown', (e) => {
   // Fire TV remote OK arrives as Enter; some remotes send keyCode 23 (DPAD_CENTER).
   const ok = e.key === 'Enter' || e.keyCode === 23;
@@ -558,7 +581,8 @@ window.addEventListener('keydown', (e) => {
     endMatch();
   }
 });
-window.addEventListener('pointerdown', pressOk);
+// A click, not pointerdown: browsers only count a touch as a gesture once the finger lifts (9.3).
+window.addEventListener('click', pressOk);
 
 // --- Game updates ------------------------------------------------------------------------
 
