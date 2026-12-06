@@ -37,8 +37,8 @@ test('four phones join, then a match against bots is played to the end', { timeo
     watch(tv, 'TV');
     await tv.goto(`${base}/`);
     await tv.keyboard.press('Enter'); // the OK press: sound and fullscreen (13.5)
-    await tv.waitForSelector('#join-url:not([hidden])');
-    const code = (await tv.textContent('#join-url')).trim().slice(-4);
+    await tv.waitForFunction(() => /^[A-Z]{4}$/.test(window.bonkParty.code));
+    const code = await tv.evaluate(() => window.bonkParty.code);
     assert.match(code, /^[A-Z]{4}$/);
 
     // --- Four phones join ---

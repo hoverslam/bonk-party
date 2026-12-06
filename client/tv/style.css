@@ -46,17 +46,6 @@ body {
   display: none;
 }
 
-#join-url {
-  position: absolute;
-  left: 60px;
-  top: 369px;
-  width: 256px;
-  text-align: center;
-  font-size: 18px;
-  overflow-wrap: anywhere;
-  color: #8e909b;
-}
-
 #hint {
   position: absolute;
   left: 50%;

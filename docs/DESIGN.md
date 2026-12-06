@@ -633,7 +633,7 @@ The TV keyboard also stands in for the host's phone: Enter starts a match in the
 
 - **Item boxes:** `Box1` is used. `Box2` and `Box3` look the same apart from color and stay unused.
 - **On-screen text** in the arena, the HUD and the lobby uses the pack's pixel font. It only has capital letters A–Z, digits 0–9 and `. , : ? ! ( ) + -`, with no `/`, `'` or `…`. All pixel-font text is written in capitals with those characters, which is why player names are limited to 8 letters or digits (11.4).
-- **The VT323 web font** is used on the TV for text the pixel font can't show: the join URL under the QR code and connection messages such as "Reconnecting…". Phones use VT323 for text and Press Start 2P for titles and button letters (11.6).
+- **The VT323 web font** is used on the TV for the few texts the pixel font can't show, such as "Reconnecting…". Phones use VT323 for text and Press Start 2P for titles and button letters (11.6).
 - **Not used:** `20 Enemies.png` and `Hello.png` (preview pictures), `Items/Checkpoints/`, `Menu/Buttons/`, `Menu/Levels/`, `Other/Shadow.png`, and the traps `Arrow`, `Blocks`, `Fan`, `Fire`, `Platforms`, `Rock Head`, `Spike Head` and `Sand Mud Ice`.
 - **Not in the pack:** the fireball, the shield bubble, the POW shockwave, the stun stars and the slot arrows. They will be drawn as small original sprites in the same style.
 
@@ -662,7 +662,7 @@ The TV keyboard also stands in for the host's phone: Enter starts a match in the
 | Screen | Shows |
 |---|---|
 | Start | "PRESS OK TO START" (needed to unlock sound and switch to fullscreen) |
-| Lobby | Big QR code, the join URL (in the normal web font) and the room code, 4 player slots with characters (or "CPU"), and all of the host's current settings in two columns under the slots |
+| Lobby | Big QR code and the room code under it, 4 player slots with characters (or "CPU"), and all of the host's current settings in two columns under the slots |
 | Countdown | Arena with players frozen, then 3-2-1-GO |
 | Game | Arena and HUD (lives, kills, round wins, power-ups), plus announcer text in the middle of the arena |
 | Round results | Winner, "FIRST TO 2 WINS", and a table of round wins, kills, deaths and best streak |

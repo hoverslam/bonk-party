@@ -46,7 +46,6 @@ const canvas = document.getElementById('screen') as HTMLCanvasElement;
 const ctx = canvas.getContext('2d')!;
 ctx.imageSmoothingEnabled = false;
 const overlay = document.getElementById('overlay')!;
-const joinUrlEl = document.getElementById('join-url')!;
 const hintEl = document.getElementById('hint')!;
 const statusEl = document.getElementById('status')!;
 setupStage(document.getElementById('stage')!, overlay);
@@ -66,7 +65,6 @@ const BUZZ_KILL = 60;
 const state = {
   screen: 'start' as 'start' | 'lobby' | 'game',
   code: '',
-  joinUrl: '',
   qr: null as HTMLCanvasElement | null,
   slots: Array.from({ length: SLOT_COUNT }, (): SlotView => ({ name: null, keyboard: false, connected: false, host: false, buttons: 0, facingLeft: false })),
   settings: { ...DEFAULT_SETTINGS } as Settings,
@@ -132,6 +130,9 @@ const announcer = new Announcer(audio, (slot) => displayName(slot));
   },
   get screen() {
     return state.screen;
+  },
+  get code() {
+    return state.code;
   },
   get match() {
     return match;
@@ -223,9 +224,7 @@ function onCreated(msg: CreatedMsg): void {
   }
   state.code = msg.code;
   const base = msg.publicUrl || location.origin;
-  state.joinUrl = `${base}/c/${msg.code}`;
-  state.qr = renderQr(state.joinUrl);
-  joinUrlEl.textContent = state.joinUrl.replace(/^https?:\/\//, '');
+  state.qr = renderQr(`${base}/c/${msg.code}`);
 
   const local = /^(localhost|127\.\d+\.\d+\.\d+|\[::1\])$/.test(location.hostname);
   hintEl.textContent =
@@ -367,7 +366,6 @@ function buzz(slot: number, pattern: number): void {
 
 function updateOverlay(): void {
   const lobby = state.screen === 'lobby';
-  joinUrlEl.hidden = !lobby || !state.joinUrl;
   hintEl.hidden = !lobby || !hintEl.textContent;
 }
 

@@ -85,7 +85,6 @@ export function drawLobby(ctx: CanvasRenderingContext2D, gfx: Gfx, view: LobbyVi
     const offset = Math.floor((QR_BOX.size - size) / 2);
     ctx.drawImage(view.qr, QR_BOX.x + offset, QR_BOX.y + offset, size, size);
   }
-  // The join URL goes under the QR code as HTML (#join-url), the pixel font has no '/'.
   const cx = QR_BOX.x + QR_BOX.size / 2;
   font.draw(ctx, 'ROOM CODE', cx, 396, { scale: 2, align: 'center', color: THEME.accent });
   font.draw(ctx, view.code || '----', cx, 424, { scale: 5, align: 'center', split: true });
