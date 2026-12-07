@@ -2,6 +2,13 @@
 
 A party game for up to four players on one screen: jump on each other's heads until one player is left standing. The game runs in a web browser on a TV, and every player uses their own phone as the controller. They scan a QR code, and there's no app to install. Empty places are filled with computer players.
 
+![A match on the TV: four players, a saw, and the announcer calling DOUBLE KILL](docs/images/game.png)
+
+<p>
+  <img src="docs/images/lobby.png" alt="The lobby: QR code, room code and the four players who joined" width="44%">
+  <img src="docs/images/phone.png" alt="A phone as the controller: d-pad, Jump and Action in the player's color" width="54%">
+</p>
+
 - 1 to 4 players on phones, CPU players for the empty places
 - 5 levels with spikes, saws, trampolines and falling platforms
 - 7 power-ups, a kill-streak announcer, sound effects and chiptune music
