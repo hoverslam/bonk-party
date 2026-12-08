@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.1.0](https://github.com/hoverslam/bonk-party/compare/v1.0.0...v1.1.0) (2026-12-08)
+
+
+### Features
+
+* level themes with their own backgrounds ([#4](https://github.com/hoverslam/bonk-party/issues/4)) ([1cf627d](https://github.com/hoverslam/bonk-party/commit/1cf627d7d68549d9c59115e1b350aaddb4e4b4d4))
+
 ## 1.0.0 (2026-12-08)
 
 
