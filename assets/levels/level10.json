@@ -1,8 +1,7 @@
 {
   "name": "Ziggurat",
-  "background": "Yellow",
-  "terrain": "stone",
-  "platforms": "chain",
+  "theme": "desert",
+  "background": "pyramids",
   "music": "level10",
   "wrapX": true,
   "wrapY": false,

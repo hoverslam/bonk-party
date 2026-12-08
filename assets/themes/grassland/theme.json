@@ -1,0 +1,10 @@
+{
+  "name": "Grassland",
+  "terrain": "grass",
+  "platforms": "wood",
+  "backgrounds": {
+    "hills": "hills.png",
+    "clouds": "clouds.png",
+    "forest": "forest.png"
+  }
+}

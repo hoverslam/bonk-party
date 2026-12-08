@@ -1,8 +1,7 @@
 {
   "name": "Grinder",
-  "background": "Brown",
-  "terrain": "stone",
-  "platforms": "chain",
+  "theme": "underground",
+  "background": "lava",
   "music": "level9",
   "wrapX": true,
   "wrapY": false,

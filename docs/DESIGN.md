@@ -216,9 +216,8 @@ Only gameplay ideas are taken from Mario War. The name, characters, graphics, so
 ```json
 {
   "name": "Meadow",
-  "background": "Blue",
-  "terrain": "stone",
-  "platforms": "chain",
+  "theme": "grassland",
+  "background": "hills",
   "music": "level1",
   "wrapX": true,
   "wrapY": true,
@@ -261,8 +260,11 @@ Only gameplay ideas are taken from Mario War. The name, characters, graphics, so
 | `candy` | Pink frosting on sandy dirt | columns 6–8, rows 8–10 |
 | `stone` | Grey stone blocks | columns 0–2, rows 0–2 |
 | `jade` | Dark green stone blocks | columns 0–2, rows 8–10 |
+| `woodframe` | Wooden frame | columns 0–2, rows 4–6 |
+| `clay` | Red clay blocks, each drawn whole (`block`) | columns 13–14, rows 1–2 |
 
-- All ten levels use grey `stone` ground with `chain` platforms, so the only strong colors in the arena are the players' (11.6). The other styles still work for new levels.
+- **A block style** (`"block": true` in the manifest) has no edges or corners: every ground tile is the same 32 × 32 block, so ground looks like stacked bricks.
+- **Themes (11.7)** set the ground and platform style for a level: the built-in levels name a `theme` and one of its backgrounds, and leave `terrain` and `platforms` out. A level without a theme names `terrain`, `platforms` and a background tile itself, which is how levels were written before themes; a level with a theme can still set `terrain` or `platforms` to change the theme's.
 
 - **Platform style** chooses the thin strip used for one-way platforms (`=`). Each strip is 16 × 5 pixels in three pieces (left end, middle, right end), drawn at the top of the tile.
 
@@ -738,7 +740,7 @@ The TV keyboard also stands in for the host's phone: Enter starts a match in the
 | Out of lives (vanish) | `Main Characters/Desappearing (96x96).png` | 96 × 96, 7 frames |
 | Ground | `Terrain/Terrain (16x16).png` (styles in 7.1) | 16 × 16 pieces |
 | One-way platforms | `Terrain/Terrain (16x16).png` (styles in 7.1) | 16 × 5 pieces |
-| Level backgrounds | `Background/Blue.png`, `Brown.png`, `Purple.png`, `Gray.png`, `Yellow.png` | 64 × 64, tiled and slowly scrolling |
+| Backgrounds of levels without a theme | `Background/Blue.png`, `Brown.png`, `Purple.png`, `Gray.png`, `Yellow.png` | 64 × 64, tiled and slowly scrolling. Levels with a theme use its pictures (11.7). |
 | Title and lobby background | `Background/Gray.png` | 64 × 64 |
 | Item box | `Items/Boxes/Box1/Idle.png`, `Hit (28x24).png`, `Break.png` | 28 × 24 (hit: 3 frames) |
 | Power-ups | `Items/Fruits/*.png` (see 5.2) | 32 × 32, 17 frames |
@@ -815,6 +817,7 @@ The TV keyboard also stands in for the host's phone: Enter starts a match in the
 | *512 Sound Effects* zip | `assets/announcer/` | Copy the files from 8.2 and rename each one to its event ID, for example `sfx_coin_cluster8.wav` → `monster_kill.wav`. |
 | *Chiptune Adventures* (OGG) zip | `assets/music/` | Copy the four OGG files and rename them as in 9.2: *Stage 1* → `level1.ogg`, *Stage 2* → `level3.ogg`, *Boss Fight* → `deciding.ogg`, *Stage Select* → `lobby.ogg`. |
 | *5 Chiptunes (Action)* zip | `assets/music/` | Convert the five WAV files to OGG and name them as in 9.2: *Title Screen* → `title.ogg`, *Level 1* → `level2.ogg`, *Level 2* → `level4.ogg`, *Level 3* → `level5.ogg`, *Ending* → `ending.ogg`. Together they shrink from about 50 MB to about 6 MB. |
+| *Superpowers Background Elements* zip | `assets/themes/<theme>/` | Copy the backgrounds each theme uses from the zip's `backgrounds/` folder and rename them as in 11.7, for example `8.png` → `grassland/hills.png`. The zip's `LICENSE.txt` and `CREDIT.txt` go to `assets/themes/`. |
 | *Three Red Hearts - Prepare to Dev* | `assets/music/` | Copy five OGG files and rename them as in 9.2: *Rumble at the Gates* → `level6.ogg`, *Box Jump* → `level7.ogg`, *Deep Blue* → `level8.ogg`, *Out of Time* → `level9.ogg`, *Pixel War 2* → `level10.ogg`. |
 
 - **Converting a WAV file to OGG** uses the free tool ffmpeg, for example:
@@ -836,11 +839,45 @@ A dark arcade look that suits the *Unreal Tournament* announcer: a near-black vo
 | Split | `#4d505e` / `#a9adbb` | The dark and light copies behind announcer text and titles |
 | Text | `#f4f5f8` / `#8e909b` | Values / labels, "OUT", "RECONNECTING" |
 
-- **Level backgrounds** are the pack's tiles with the void color laid over them at 78% opacity, so they stay a dark tint behind the players. All levels use grey stone ground and chain platforms (7.1).
+- **Level backgrounds** are the theme's pictures (11.7) with the void color laid over them at 45% opacity: the scene shows, and players, platforms and boxes still stand out. The tiles of the title screen, the lobby and levels without a theme get 78%, so they stay a dark tint.
 - **Glows:** the arena frame, platforms, item boxes, spikes and saws have a faint silver glow; the shield bubble and the POW shockwave are silver too. HUD panels and lobby cards glow in their slot color. A knocked-out player's panel turns dim with a dashed border. The fireball (orange) and the stun stars (yellow) keep their own colors.
 - **Announcer text and titles** have a darker copy to the left and a lighter copy to the right (a split), plus a glow. A line about a player (a streak, "ANNA WINS THE ROUND", "ANNA WINS!", and the winner's title on the results screens) is drawn entirely in that player's color, the split in a darker and a lighter shade of it, and the player's name under a streak line too. Lines about nobody (the countdown, GO, DRAW, PAUSED) are white with grey edges and a silver glow. Long announcer lines drop to a smaller size so they fit the arena.
 - **Scanlines:** one faint dark line in every three pixels over the whole TV picture, except over the lobby's QR code so phones scan it easily. The phone page has the same lines over everything.
 - **Fonts:** the TV draws its text with the pack's pixel font, tinted to any color. The web fonts [Press Start 2P](https://fonts.google.com/specimen/Press+Start+2P) (CodeMan38) and [VT323](https://fonts.google.com/specimen/VT323) (Peter Hull) are served from `client/phone/fonts/` (about 30 KB together, SIL Open Font License, text in `fonts/LICENSE.txt`). No font is loaded from another server.
+
+### 11.7 Level themes
+
+A theme gives levels a look of their own: a ground style, a platform style and a set of background pictures. Each theme is one folder in `assets/themes/`:
+
+```
+assets/themes/grassland/
+├── theme.json
+├── hills.png
+├── clouds.png
+└── forest.png
+```
+
+```json
+{
+  "name": "Grassland",
+  "terrain": "grass",
+  "platforms": "wood",
+  "backgrounds": { "hills": "hills.png", "clouds": "clouds.png", "forest": "forest.png" }
+}
+```
+
+- A level names its theme by folder (`"theme": "grassland"`) and picks one of the theme's backgrounds (`"background": "hills"`). Levels of a theme share ground and platforms; each can have its own background.
+- `terrain` and `platforms` are styles of the sprite manifest (7.1). A new theme can combine any of them; only a new ground or platform style needs an entry in the manifest.
+- **Adding a theme** needs no code: make the folder with its pictures and `theme.json`, then use it in a level. The TV loads `themes/<folder>/theme.json` when a level asks for it. A theme or background that doesn't exist falls back to grass ground, wood platforms and the `Blue` tile, and the TV logs a warning. The tests check that every built-in level's theme and background exist.
+- **Background pictures** come from *Superpowers Background Elements* by Pixel-boy (CC0, 17). They are 137 × 89 and drawn at the smallest whole-number scale that covers the 672 × 480 arena (6×), with sharp pixels and centered, so a little is cut off at the edges. They don't scroll. Any size works for new pictures; one about the arena's shape loses the least.
+- **Pictures must not look like places to stand:** no ledges or floating islands in the middle of the arena, or players try to land on them.
+
+| Theme | Ground | Platforms | Backgrounds (from the pack's `backgrounds/`) | Levels |
+|---|---|---|---|---|
+| `grassland` | `grass` | `wood` | `hills` (8), `clouds` (7), `forest` (1) | Meadow (hills), Sky Islands (clouds), Sawmill (forest), Bounce House (clouds) |
+| `desert` | `clay` | `wood` | `pyramids` (9), `red-rocks` (18) | Ziggurat (pyramids), Crumble Bridge (red-rocks) |
+| `castle` | `stone` | `chain` | `castle` (2), `castle-hall` (29) | Twin Towers (castle), Cage (castle-hall) |
+| `underground` | `woodframe` | `chain` | `mine` (39), `lava` (27) | Spike Pit (mine), Grinder (lava) |
 
 ---
 
@@ -1037,7 +1074,8 @@ HTTPS is optional. If the host or a proxy in front of it provides HTTPS, the gam
 │   └── vendor/             qrcode.js + its MIT license
 ├── assets/
 │   ├── sprites/            pixel-adventure/ (from the zip) + manifest.json + original extra sprites
-│   ├── levels/             level1.json … level5.json
+│   ├── levels/             level1.json … level10.json
+│   ├── themes/             one folder per level theme: theme.json + background pictures (11.7)
 │   ├── sfx/                23 selected sound effects + sfx.json
 │   ├── announcer/          streaks.json + announcer.json + 16 sounds named by event
 │   └── music/              9 OGG tracks + music.json
@@ -1093,6 +1131,7 @@ The game is built one milestone at a time, in this order. Each milestone builds 
 - **Graphics:** *Pixel Adventure 1* by Pixel Frog — https://pixelfrog-assets.itch.io/pixel-adventure-1
 - **Sound effects:** *512 Sound Effects (8-bit style)* by SubspaceAudio — https://opengameart.org/content/512-sound-effects-8-bit-style
 - **Music:** *5 Chiptunes (Action)* and *4 Chiptunes (Adventure)* by Juhani Junkala (SubspaceAudio) — https://opengameart.org/content/5-chiptunes-action and https://opengameart.org/content/4-chiptunes-adventure
+- **Level backgrounds:** *Superpowers Background Elements* by Pixel-boy for Sparklin Labs (CC0) — https://github.com/sparklinlabs/superpowers-asset-packs
 - **Music for levels 6 to 10:** *Three Red Hearts - Prepare to Dev* by tallbeard — https://tallbeard.itch.io/three-red-hearts-prepare-to-dev
 - **QR codes:** *qrcode-generator* by Kazuhiko Arase (MIT license)
 - **Fonts:** *Press Start 2P* by CodeMan38 and *VT323* by Peter Hull, both under the SIL Open Font License 1.1

@@ -1,8 +1,7 @@
 {
   "name": "Bounce House",
-  "background": "Green",
-  "terrain": "stone",
-  "platforms": "chain",
+  "theme": "grassland",
+  "background": "clouds",
   "music": "level7",
   "wrapX": true,
   "wrapY": true,

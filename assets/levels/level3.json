@@ -1,8 +1,7 @@
 {
   "name": "Sky Islands",
-  "background": "Purple",
-  "terrain": "stone",
-  "platforms": "chain",
+  "theme": "grassland",
+  "background": "clouds",
   "music": "level3",
   "wrapX": true,
   "wrapY": true,

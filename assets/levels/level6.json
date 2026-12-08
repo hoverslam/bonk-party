@@ -1,8 +1,7 @@
 {
   "name": "Cage",
-  "background": "Gray",
-  "terrain": "stone",
-  "platforms": "chain",
+  "theme": "castle",
+  "background": "castle-hall",
   "music": "level6",
   "wrapX": false,
   "wrapY": false,

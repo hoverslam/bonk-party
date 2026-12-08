@@ -1,8 +1,7 @@
 {
   "name": "Meadow",
-  "background": "Blue",
-  "terrain": "stone",
-  "platforms": "chain",
+  "theme": "grassland",
+  "background": "hills",
   "music": "level1",
   "wrapX": true,
   "wrapY": true,

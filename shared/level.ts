@@ -9,9 +9,13 @@ export const ARENA_H = ROWS * TILE; // 480
 /** A level as stored in assets/levels/*.json. */
 export interface LevelData {
   name: string;
+  /** Folder name in assets/themes/: sets the ground and platforms and lists the backgrounds to pick from. */
+  theme?: string;
+  /** A background of the theme, or without a theme one of the sprite manifest's background tiles. */
   background: string;
-  terrain: string;
-  platforms: string;
+  /** Ground and platform style. Without a theme they are needed; with one they change the theme's. */
+  terrain?: string;
+  platforms?: string;
   music: string;
   wrapX: boolean;
   wrapY: boolean;

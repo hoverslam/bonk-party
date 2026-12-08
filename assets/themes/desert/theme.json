@@ -1,0 +1,9 @@
+{
+  "name": "Desert",
+  "terrain": "clay",
+  "platforms": "wood",
+  "backgrounds": {
+    "pyramids": "pyramids.png",
+    "red-rocks": "red-rocks.png"
+  }
+}

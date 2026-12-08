@@ -6,15 +6,12 @@
 
 A party game for up to four players on one screen: jump on each other's heads until one player is left standing. The game runs in a web browser on a TV, and every player uses their own phone as the controller. They scan a QR code, and there's no app to install. Empty places are filled with computer players.
 
-![A match on the TV: four players, a saw, and the announcer calling DOUBLE KILL](docs/images/game.png)
+![A match on the TV in the red rocks of the Desert theme: four players, a crumbling bridge and spiked balls](docs/images/game.png)
 
-<p>
-  <img src="docs/images/lobby.png" alt="The lobby: QR code, room code and the four players who joined" width="44%">
-  <img src="docs/images/phone.png" alt="A phone as the controller: d-pad, Jump and Action in the player's color" width="54%">
-</p>
+![Left: the lobby with QR code, room code and the four players who joined. Right: a phone as the controller, with d-pad, Jump and Action in the player's color](docs/images/lobby-and-phone.png)
 
 - 1 to 4 players on phones, CPU players for the empty places
-- 10 levels with spikes, saws, trampolines and falling platforms
+- 10 levels in 4 themes (grassland, desert, castle, underground) with spikes, saws, trampolines and falling platforms
 - 7 power-ups, a kill-streak announcer, sound effects and chiptune music
 - The host sets up, starts and pauses the match from their phone
 
@@ -59,7 +56,7 @@ All settings are environment variables, for example `-e PUBLIC_URL=http://192.16
 | `TRUST_PROXY` | `true` | Take visitors' addresses from `X-Forwarded-For`. Set it to `false` when no proxy is in front of the server. |
 | `LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error` |
 
-**Your own announcer sounds or levels:** mount a folder over `/app/assets/announcer` or `/app/assets/levels`, then restart the container after each change. Start from a copy of the folder in `assets/`. How to make a level: [docs/LEVELS.md](docs/LEVELS.md).
+**Your own announcer sounds, levels or themes:** mount a folder over `/app/assets/announcer`, `/app/assets/levels` or `/app/assets/themes`, then restart the container after each change. Start from a copy of the folder in `assets/`. How to make a level: [docs/LEVELS.md](docs/LEVELS.md).
 
 ## Hosting online
 
@@ -69,6 +66,7 @@ The image runs on any host that can run a Docker container, as long as it allows
 
 - **Graphics:** [*Pixel Adventure 1*](https://pixelfrog-assets.itch.io/pixel-adventure-1) by Pixel Frog, CC0.
 - **Sound effects:** [*512 Sound Effects (8-bit style)*](https://opengameart.org/content/512-sound-effects-8-bit-style) by SubspaceAudio (Juhani Junkala), CC0.
+- **Level backgrounds:** [*Superpowers Background Elements*](https://github.com/sparklinlabs/superpowers-asset-packs) by Pixel-boy for Sparklin Labs, CC0.
 - **Music:** [*5 Chiptunes (Action)*](https://opengameart.org/content/5-chiptunes-action) and [*4 Chiptunes (Adventure)*](https://opengameart.org/content/4-chiptunes-adventure) by Juhani Junkala (SubspaceAudio), CC0, and [*Three Red Hearts - Prepare to Dev*](https://tallbeard.itch.io/three-red-hearts-prepare-to-dev) by tallbeard (levels 6 to 10).
 - **Fonts:** [*Press Start 2P*](https://fonts.google.com/specimen/Press+Start+2P) by CodeMan38 and [*VT323*](https://fonts.google.com/specimen/VT323) by Peter Hull, SIL Open Font License 1.1.
 - **QR codes:** [*qrcode-generator*](https://github.com/kazuhikoarase/qrcode-generator) by Kazuhiko Arase, MIT license.
@@ -76,13 +74,14 @@ The image runs on any host that can run a Docker container, as long as it allows
 
 ## License
 
-**The code is under the [MIT license](LICENSE).** That covers everything in `server/`, `shared/`, `client/` (except `client/vendor/` and `client/phone/fonts/`), `scripts/` and `tests/`, plus the level files in `assets/levels/` and the documentation.
+**The code is under the [MIT license](LICENSE).** That covers everything in `server/`, `shared/`, `client/` (except `client/vendor/` and `client/phone/fonts/`), `scripts/` and `tests/`, plus the level files in `assets/levels/`, the `theme.json` files in `assets/themes/` and the documentation.
 
 The assets keep their own licenses:
 
 | What | License |
 |---|---|
 | `assets/sprites/` (Pixel Adventure 1) | CC0 1.0 |
+| `assets/themes/` pictures (Superpowers Background Elements) | CC0 1.0 |
 | `assets/sfx/` (512 Sound Effects) | CC0 1.0 |
 | `assets/music/` (Juhani Junkala's chiptunes) | CC0 1.0 |
 | `assets/music/level6.ogg` to `level10.ogg` (Three Red Hearts) | as stated on [the pack's page](https://tallbeard.itch.io/three-red-hearts-prepare-to-dev) |

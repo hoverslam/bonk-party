@@ -1,0 +1,9 @@
+{
+  "name": "Castle",
+  "terrain": "stone",
+  "platforms": "chain",
+  "backgrounds": {
+    "castle": "castle.png",
+    "castle-hall": "castle-hall.png"
+  }
+}

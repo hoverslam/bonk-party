@@ -24,8 +24,10 @@ export const THEME = {
   muted: '#8e909b',
 } as const;
 
-/** How dark the level backgrounds are: the tile, then the void color at this opacity. */
+/** How dark the background tiles of the menus (and of levels without a theme) are: the void color at this opacity. */
 const BACKGROUND_DIM = 0.78;
+/** How dark a theme's background picture is. Lighter than the tiles, so the scene shows. */
+const SCENE_DIM = 0.45;
 
 const darkened = new WeakMap<HTMLImageElement, HTMLCanvasElement>();
 
@@ -42,6 +44,25 @@ export function darkBackground(img: HTMLImageElement): HTMLCanvasElement {
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     darkened.set(img, canvas);
   }
+  return canvas;
+}
+
+/**
+ * A theme's background picture filling a w x h area, darkened. It is scaled up by the smallest whole
+ * number that covers the area, with sharp pixels, and centered: what sticks out is cut off.
+ */
+export function darkScene(img: HTMLImageElement, w: number, h: number): HTMLCanvasElement {
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d')!;
+  const scale = Math.max(Math.ceil(w / img.width), Math.ceil(h / img.height));
+  const dw = img.width * scale;
+  const dh = img.height * scale;
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(img, Math.floor((w - dw) / 2), Math.floor((h - dh) / 2), dw, dh);
+  ctx.fillStyle = rgba(THEME.void, SCENE_DIM);
+  ctx.fillRect(0, 0, w, h);
   return canvas;
 }
 
