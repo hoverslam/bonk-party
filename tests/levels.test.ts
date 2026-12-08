@@ -11,7 +11,7 @@ import { findBoxes } from '../shared/items.js';
 import { COLS, ROWS, parseLevel, type Level, type LevelData } from '../shared/level.js';
 import { spawnBody } from '../shared/physics.js';
 
-const NAMES = ['Meadow', 'Twin Towers', 'Sky Islands', 'Spike Pit', 'Sawmill'];
+const NAMES = ['Meadow', 'Twin Towers', 'Sky Islands', 'Spike Pit', 'Sawmill', 'Cage', 'Bounce House', 'Crumble Bridge', 'Grinder', 'Ziggurat'];
 
 function levelData(n: number): LevelData {
   return JSON.parse(readFileSync(`assets/levels/level${n}.json`, 'utf8')) as LevelData;
@@ -27,7 +27,7 @@ describe('levels', () => {
     describe(`level ${n}: ${name}`, () => {
       const level = loadLevel(n);
 
-      test('loads: 20 x 15, at least 4 spawn points, its music track', () => {
+      test('loads: 21 x 15, at least 4 spawn points, its music track', () => {
         assert.equal(level.data.name, name);
         assert.equal(level.tiles.length, COLS * ROWS);
         assert.ok(level.spawns.length >= 4, `${level.spawns.length} spawn points`);
@@ -61,12 +61,12 @@ describe('levels', () => {
   test('saws: each starts at a * of the map, and every * has a saw', () => {
     const sawmill = loadLevel(5);
     assert.equal(sawmill.saws.length, 2);
-    assert.deepEqual(sawmill.saws[0]!.points[0], { x: 9 * 32 + 16, y: 6 * 32 + 16 });
+    assert.deepEqual(sawmill.saws[0]!.points[0], { x: 10 * 32 + 16, y: 6 * 32 + 16 });
 
     const data = levelData(5);
-    assert.throws(() => parseLevel({ ...data, saws: data.saws!.slice(1) }), /the \* at \[9,6\] has no saw/);
+    assert.throws(() => parseLevel({ ...data, saws: data.saws!.slice(1) }), /the \* at \[10,6\] has no saw/);
     assert.throws(() => parseLevel({ ...data, saws: [...data.saws!, { path: [[2, 2], [3, 2]], speed: 1 }] }), /saw 3 starts at \[2,2\], where the map has no \*/);
-    assert.throws(() => parseLevel({ ...data, saws: [{ path: [[9, 6]], speed: 1 }, data.saws![1]!] }), /saw 1 needs a path of at least 2 points/);
-    assert.throws(() => parseLevel({ ...data, saws: [{ path: [[9, 6], [9, 20]], speed: 1 }, data.saws![1]!] }), /\[9,20\] is not a tile/);
+    assert.throws(() => parseLevel({ ...data, saws: [{ path: [[10, 6]], speed: 1 }, data.saws![1]!] }), /saw 1 needs a path of at least 2 points/);
+    assert.throws(() => parseLevel({ ...data, saws: [{ path: [[10, 6], [10, 20]], speed: 1 }, data.saws![1]!] }), /\[10,20\] is not a tile/);
   });
 });

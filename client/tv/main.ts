@@ -56,7 +56,7 @@ const RESULTS_MS = 5000; // 3.1
 const MATCH_RESULTS_MS = 10000;
 /** All humans gone for this long during a match: back to the lobby (3.1, 12.3). */
 const NO_HUMANS_MS = 30000;
-const LEVEL_COUNT = 5;
+const LEVEL_COUNT = 10;
 /** Power-ups setting (5.1): how long a broken box takes to come back; Off removes the boxes. */
 const BOX_RESPAWN: Record<PowerUpRate, number | null> = { off: null, few: 30 * 60, normal: 15 * 60, many: 8 * 60 };
 const BUZZ_DEATH = 250;
@@ -68,7 +68,6 @@ const state = {
   qr: null as HTMLCanvasElement | null,
   slots: Array.from({ length: SLOT_COUNT }, (): SlotView => ({ name: null, keyboard: false, connected: false, host: false, buttons: 0, facingLeft: false })),
   settings: { ...DEFAULT_SETTINGS } as Settings,
-  levelNames: [] as string[],
 };
 
 /** A match (3.1): rounds until someone has enough round wins, or the host ends it. */
@@ -311,7 +310,6 @@ function sendState(slot: number): void {
   if (state.screen !== 'game') {
     st.settings = state.settings;
     st.canStart = canStart();
-    if (info.host) st.options = { levels: state.levelNames };
   }
   const p = game?.world.players[slot];
   if (match?.over) {
@@ -402,7 +400,7 @@ function retryUnlock(): void {
 
 let loadingGame = false;
 
-/** All five levels, loaded once (7.2). */
+/** All ten levels, loaded once (7.2). */
 function loadLevels(): Promise<Level[]> {
   levels ??= Promise.all(
     Array.from({ length: LEVEL_COUNT }, async (_, i) => {
@@ -425,10 +423,8 @@ async function startMatch(): Promise<void> {
   await startRound();
 }
 
-/** The level of the next round: the chosen one, or a random one that isn't the last round's. */
+/** The level of the next round: always a random one that isn't the last round's (3.7). */
 function chooseLevel(m: Match): number {
-  const chosen = Number(state.settings.level);
-  if (chosen >= 1 && chosen <= LEVEL_COUNT) return chosen;
   const others = Array.from({ length: LEVEL_COUNT }, (_, i) => i + 1).filter((n) => n !== m.lastLevel);
   return others[Math.floor(Math.random() * others.length)]!;
 }
@@ -734,12 +730,7 @@ async function main(): Promise<void> {
   audio.music('title'); // only heard where the browser allows sound before the OK press (9.3)
   void audio.load();
   void loadStreaks().then((config) => (streakConfig = config));
-  void loadLevels()
-    .then((all) => {
-      state.levelNames = all.map((l) => l.data.name);
-      sendStates();
-    })
-    .catch(showError);
+  void loadLevels().catch(showError); // early, so a broken level file shows before a match starts
   const sprites = await loadSprites(manifest);
   const lobbyGfx = { font: sprites.font, background: sprites.background, characters: sprites.characters, fps: sprites.fps };
   const start = performance.now();
@@ -788,7 +779,7 @@ async function main(): Promise<void> {
       if (state.screen === 'start') drawStart(ctx, lobbyGfx, time);
       else {
         state.slots.forEach((slot, i) => (slot.keyboard = inputs.keyboardSlots.has(i)));
-        drawLobby(ctx, lobbyGfx, { code: state.code, qr: state.qr, slots: state.slots, settings: state.settings, levelNames: state.levelNames }, time);
+        drawLobby(ctx, lobbyGfx, { code: state.code, qr: state.qr, slots: state.slots, settings: state.settings }, time);
       }
     }
     drawScanlines(ctx, !game && state.screen === 'lobby' ? QR_AREA : undefined);

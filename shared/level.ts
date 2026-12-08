@@ -1,9 +1,9 @@
 // Level files and tile queries (DESIGN.md 7.1).
 
 export const TILE = 32;
-export const COLS = 20;
+export const COLS = 21; // odd, so there is a middle column
 export const ROWS = 15;
-export const ARENA_W = COLS * TILE; // 640
+export const ARENA_W = COLS * TILE; // 672
 export const ARENA_H = ROWS * TILE; // 480
 
 /** A level as stored in assets/levels/*.json. */

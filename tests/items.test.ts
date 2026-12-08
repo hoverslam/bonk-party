@@ -9,8 +9,8 @@ import { TILE, Tile, parseLevel, tileAt, type Level } from '../shared/level.js';
 import { PHYSICS, type Input } from '../shared/physics.js';
 import { Button } from '../shared/protocol.js';
 
-const EMPTY = '....................';
-const FLOOR = '####################';
+const EMPTY = '.....................';
+const FLOOR = '#####################';
 
 function level(rows: string[], wrapY = false): Level {
   const map = [...Array.from({ length: 15 - rows.length }, () => EMPTY), ...rows];
@@ -47,7 +47,7 @@ const fire = () => (i: number): Input => ({ held: i === 0 ? Button.Action : 0, j
 
 describe('item boxes', () => {
   // A box 3 rows above the floor, right above a player.
-  const boxLevel = level(['.........?..........', EMPTY, EMPTY, EMPTY, FLOOR, FLOOR]);
+  const boxLevel = level(['.........?...........', EMPTY, EMPTY, EMPTY, FLOOR, FLOOR]);
 
   test('hitting a box from below breaks it, lets a power-up out, and the box comes back later', () => {
     const world = createWorld(boxLevel, { random: () => 0.3 });
@@ -66,7 +66,7 @@ describe('item boxes', () => {
   });
 
   test('a loose power-up slides along the ground, turns at walls and disappears after 10 seconds', () => {
-    const walls = level(['#........?.........#', '#..................#', '#..................#', '#..................#', FLOOR, FLOOR]);
+    const walls = level(['#........?.........##', '#..................##', '#..................##', '#..................##', FLOOR, FLOOR]);
     const world = createWorld(walls, { random: () => 0.9 });
     world.boxes[0]!.state = 'hit';
     run(world, ITEMS.boxHitTicks + 1);

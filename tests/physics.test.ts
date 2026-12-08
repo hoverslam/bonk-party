@@ -8,8 +8,8 @@ import { ARENA_H, ARENA_W, TILE, parseLevel, type Level, type LevelData } from '
 import { MIN_JUMP_HEIGHT, PHYSICS, spawnBody, stepBody, type Body } from '../shared/physics.js';
 import { Button } from '../shared/protocol.js';
 
-const EMPTY = '....................';
-const FLOOR = '####################';
+const EMPTY = '.....................';
+const FLOOR = '#####################';
 
 /** A test level: the given rows at the bottom, empty rows above. */
 function level(rows: string[], wrap = { x: false, y: false }): Level {
@@ -103,7 +103,7 @@ describe('Jumping', () => {
   });
 
   test('the head bumps on solid ground above', () => {
-    const lvl = level(['....######..........', EMPTY, EMPTY, FLOOR]);
+    const lvl = level(['....######...........', EMPTY, EMPTY, FLOOR]);
     const b = standing(lvl, 6);
     run(lvl, b, Button.Jump, 10);
     assert.ok(b.y >= 12 * TILE, 'stopped below the ceiling');
@@ -123,7 +123,7 @@ describe('Running', () => {
   });
 
   test('walls stop the player', () => {
-    const lvl = level(['..........#.........', FLOOR]);
+    const lvl = level(['..........#..........', FLOOR]);
     const b = spawnBody(7, 12);
     run(lvl, b, 0, 3);
     run(lvl, b, Button.Right, 60);
@@ -147,7 +147,7 @@ describe('Running', () => {
 });
 
 describe('One-way platforms', () => {
-  const lvl = level(['......====..........', EMPTY, EMPTY, FLOOR]);
+  const lvl = level(['......====...........', EMPTY, EMPTY, FLOOR]);
 
   test('can be jumped through from below and landed on', () => {
     const b = standing(lvl, 7);
@@ -194,7 +194,7 @@ describe('World', () => {
     assert.equal(new Set(spots).size, 4, spots.join(' | '));
   });
 
-  test('the arena is 640 x 480', () => {
-    assert.deepEqual([ARENA_W, ARENA_H], [640, 480]);
+  test('the arena is 672 x 480', () => {
+    assert.deepEqual([ARENA_W, ARENA_H], [672, 480]);
   });
 });

@@ -41,8 +41,6 @@ export type Difficulty = 'easy' | 'normal' | 'hard';
 export type PowerUpRate = 'off' | 'few' | 'normal' | 'many';
 
 export interface Settings {
-  /** 'random': a random level each round, or a level number '1'-'5'. */
-  level: string;
   lives: number;
   roundsToWin: number;
   /** 'fill': bots take every slot no human has at the start of a round (6). */
@@ -55,7 +53,6 @@ export interface Settings {
 }
 
 export const DEFAULT_SETTINGS: Settings = {
-  level: 'random',
   lives: 5,
   roundsToWin: 2,
   cpuPlayers: 'fill',
@@ -68,7 +65,6 @@ export const DEFAULT_SETTINGS: Settings = {
 
 /** The choices of every setting. */
 export const SETTING_CHOICES: { [K in keyof Settings]: readonly Settings[K][] } = {
-  level: ['random', '1', '2', '3', '4', '5'],
   lives: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
   roundsToWin: [1, 2, 3, 5],
   cpuPlayers: ['fill', 'off'],
@@ -193,8 +189,6 @@ export interface StateMsg {
   /** In the lobby: the current settings, and whether Start can be pressed (11.4). */
   settings?: Settings;
   canStart?: boolean;
-  /** To the host in the lobby: the level names, level 1 first. */
-  options?: { levels: string[] };
   /** Joined during a match: plays from the next round on (6). */
   waiting?: boolean;
   /** With phase 'results' at the end of a match (3.1). */

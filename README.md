@@ -10,7 +10,7 @@ A party game for up to four players on one screen: jump on each other's heads un
 </p>
 
 - 1 to 4 players on phones, CPU players for the empty places
-- 5 levels with spikes, saws, trampolines and falling platforms
+- 10 levels with spikes, saws, trampolines and falling platforms
 - 7 power-ups, a kill-streak announcer, sound effects and chiptune music
 - The host sets up, starts and pauses the match from their phone
 
@@ -54,7 +54,7 @@ All settings are environment variables, for example `-e PUBLIC_URL=http://192.16
 | `TRUST_PROXY` | `true` | Take visitors' addresses from `X-Forwarded-For`. Set it to `false` when no proxy is in front of the server. |
 | `LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error` |
 
-**Your own announcer sounds or levels:** mount a folder over `/app/assets/announcer` or `/app/assets/levels`, then restart the container after each change. Start from a copy of the folder in `assets/`. The level format is in [DESIGN.md 7.1](docs/DESIGN.md#71-format).
+**Your own announcer sounds or levels:** mount a folder over `/app/assets/announcer` or `/app/assets/levels`, then restart the container after each change. Start from a copy of the folder in `assets/`. How to make a level: [docs/LEVELS.md](docs/LEVELS.md).
 
 ## Hosting online
 
@@ -64,7 +64,7 @@ The image runs on any host that can run a Docker container, as long as it allows
 
 - **Graphics:** [*Pixel Adventure 1*](https://pixelfrog-assets.itch.io/pixel-adventure-1) by Pixel Frog, CC0.
 - **Sound effects:** [*512 Sound Effects (8-bit style)*](https://opengameart.org/content/512-sound-effects-8-bit-style) by SubspaceAudio (Juhani Junkala), CC0.
-- **Music:** [*5 Chiptunes (Action)*](https://opengameart.org/content/5-chiptunes-action) and [*4 Chiptunes (Adventure)*](https://opengameart.org/content/4-chiptunes-adventure) by Juhani Junkala (SubspaceAudio), CC0.
+- **Music:** [*5 Chiptunes (Action)*](https://opengameart.org/content/5-chiptunes-action) and [*4 Chiptunes (Adventure)*](https://opengameart.org/content/4-chiptunes-adventure) by Juhani Junkala (SubspaceAudio), CC0, and [*Three Red Hearts - Prepare to Dev*](https://tallbeard.itch.io/three-red-hearts-prepare-to-dev) by tallbeard (levels 6 to 10).
 - **Fonts:** [*Press Start 2P*](https://fonts.google.com/specimen/Press+Start+2P) by CodeMan38 and [*VT323*](https://fonts.google.com/specimen/VT323) by Peter Hull, SIL Open Font License 1.1.
 - **QR codes:** [*qrcode-generator*](https://github.com/kazuhikoarase/qrcode-generator) by Kazuhiko Arase, MIT license.
 - **Inspired by:** *Mario War* by Samuele Poletto (2002) and *Super Mario War* by Florian Hufsky, Two52 and contributors. No code, graphics, sounds or levels are taken from either game.
@@ -80,5 +80,6 @@ The assets keep their own licenses:
 | `assets/sprites/` (Pixel Adventure 1) | CC0 1.0 |
 | `assets/sfx/` (512 Sound Effects) | CC0 1.0 |
 | `assets/music/` (Juhani Junkala's chiptunes) | CC0 1.0 |
+| `assets/music/level6.ogg` to `level10.ogg` (Three Red Hearts) | as stated on [the pack's page](https://tallbeard.itch.io/three-red-hearts-prepare-to-dev) |
 | `client/vendor/qrcode.js` | MIT, © Kazuhiko Arase |
 | `client/phone/fonts/` (Press Start 2P, VT323) | SIL Open Font License 1.1 |

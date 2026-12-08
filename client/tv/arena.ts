@@ -11,10 +11,11 @@ import { loadImage, loadSheet, spriteUrl, type Manifest, type Sheet } from './as
 import { ITEM_BLINK_FROM, RING_LIFETIME, type Effects } from './effects.js';
 import type { PixelFont } from './font.js';
 import { drawBackground } from './screens.js';
+import { WIDTH } from './stage.js';
 import { THEME, darkBackground, rgba, withGlow } from './theme.js';
 
-/** Where the 640 x 480 arena sits on the 960 x 540 canvas. */
-export const ARENA_X = 160;
+/** Where the 672 x 480 arena sits on the 960 x 540 canvas: centered, x 144 to 816. */
+export const ARENA_X = (WIDTH - ARENA_W) / 2;
 export const ARENA_Y = 30;
 
 export type CharacterSheets = Record<Pose | 'hit', Sheet>;

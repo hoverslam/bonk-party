@@ -4,17 +4,20 @@
 import type { World } from '../../shared/game.js';
 import type { PowerUp } from '../../shared/items.js';
 import { SLOT_COLORS } from '../common/slots.js';
+import { ARENA_H, ARENA_W } from '../../shared/level.js';
 import { ARENA_X, ARENA_Y, type Sprites } from './arena.js';
 import type { Flake } from './effects.js';
 import type { Sheet } from './assets.js';
 import { THEME, drawDiamond, drawPanel, lineStyle, rgba } from './theme.js';
 
-// The panels sit against the overscan margin, 8 px clear of the arena (160 to 800).
+// The panels sit 8 px clear of the arena (144 to 816), so their content starts 4 px inside the 48 px
+// overscan margin. Top and bottom they line up with the arena's frame, which is drawn 1 px outside
+// the arena: from y 29 to 511.
 const PANEL = {
-  x: [48, 812], // left edges of the content (overscan: 48 px)
-  y: [30, 278],
-  w: 100,
-  h: 232,
+  x: [44, 828], // left edges of the content; the border is 4 px further out
+  y: [ARENA_Y - 1, 278],
+  w: 88, // "P1" and an 8-letter name take 82 px
+  h: 233,
 };
 
 /** Lives are diamonds, 5 to a row: filled for the lives left, outlined for the ones lost (11.6). */
@@ -75,7 +78,7 @@ function nameOf(names: string[], slot: number): string {
 
 function dim(ctx: CanvasRenderingContext2D, alpha: number): void {
   ctx.fillStyle = rgba(THEME.void, alpha);
-  ctx.fillRect(ARENA_X, ARENA_Y, 640, 480);
+  ctx.fillRect(ARENA_X, ARENA_Y, ARENA_W, ARENA_H);
 }
 
 /** A results table: a character and name per row, then one column per value. */
@@ -83,7 +86,7 @@ function drawTable(ctx: CanvasRenderingContext2D, sprites: Sprites, names: strin
   const { font } = sprites;
   const nameX = ARENA_X + 70;
   // Columns 110 px apart from the right (the longest titles are 6 letters: 96 px at scale 2).
-  const colX = (i: number) => ARENA_X + 570 - (columns.length - 1 - i) * 110;
+  const colX = (i: number) => ARENA_X + ARENA_W - 70 - (columns.length - 1 - i) * 110;
   let y = top;
   columns.forEach((c, i) => font.draw(ctx, c.title, colX(i), y, { scale: 2, align: 'center', color: THEME.accent }));
   y += 36;
@@ -99,7 +102,7 @@ function drawTable(ctx: CanvasRenderingContext2D, sprites: Sprites, names: strin
 /** Round results over the dimmed arena: winner, then round wins, kills, deaths and best streak per player. */
 export function drawResults(ctx: CanvasRenderingContext2D, sprites: Sprites, world: World, names: string[], wins: number[], roundsToWin: number): void {
   const { font } = sprites;
-  const cx = ARENA_X + 320;
+  const cx = ARENA_X + ARENA_W / 2;
   dim(ctx, 0.65);
   const winner = world.round.winner;
   const title = winner === null ? 'DRAW!' : `${nameOf(names, winner)} WINS THE ROUND`;
@@ -126,7 +129,7 @@ export interface MatchView {
 /** Match results (3.1): the overall winner and the totals, with confetti over everything. */
 export function drawMatchResults(ctx: CanvasRenderingContext2D, sprites: Sprites, confetti: Sheet, flakes: Flake[], names: string[], view: MatchView, time: number): void {
   const { font } = sprites;
-  const cx = ARENA_X + 320;
+  const cx = ARENA_X + ARENA_W / 2;
   dim(ctx, 0.75);
   if (view.winner !== null) {
     const pop = 1 + Math.round(Math.max(0, Math.sin(time * 4)));
@@ -150,7 +153,7 @@ export function drawMatchResults(ctx: CanvasRenderingContext2D, sprites: Sprites
 /** Paused (3.1, 11.3): the arena dimmed, and who can do what. */
 export function drawPaused(ctx: CanvasRenderingContext2D, sprites: Sprites): void {
   const { font } = sprites;
-  const cx = ARENA_X + 320;
+  const cx = ARENA_X + ARENA_W / 2;
   dim(ctx, 0.6);
   font.draw(ctx, 'PAUSED', cx, ARENA_Y + 180, { scale: 6, align: 'center', split: true, glow: THEME.accent });
   font.draw(ctx, 'HOST: RESUME OR END MATCH', cx, ARENA_Y + 270, { scale: 2, align: 'center', color: THEME.muted });

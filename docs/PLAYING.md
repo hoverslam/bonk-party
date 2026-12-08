@@ -79,8 +79,13 @@ Knockouts with a power-up count the same as stomps.
 | **Meadow** | The warm-up. Fall through the gap in the floor and you drop back in from the top. |
 | **Twin Towers** | Two tall towers split the arena into a pit in the middle and lanes on the sides. The tower tops are the high ground. |
 | **Sky Islands** | There's no floor. Falling off the bottom brings you back in at the top. |
-| **Spike Pit** | The floor is covered in spikes. Two trampolines in the middle launch you up to the item box above them. |
+| **Spike Pit** | The floor is covered in spikes. Three trampolines in the middle launch you up to the item box above them. |
 | **Sawmill** | One saw goes up and down through the middle, and another runs along the ground. The middle platforms fall when you stand on them. |
+| **Cage** | No way out: walls on both sides and a ceiling, so a chase ends in a corner. |
+| **Bounce House** | The top floor is too high to jump to. Use the trampolines to get up there. |
+| **Crumble Bridge** | The middle of the bridge falls away under you, and below it is a spike pit. |
+| **Grinder** | A saw goes round and round the block in the middle, over its roof and along the floor beneath it. |
+| **Ziggurat** | King of the hill: climb the pyramid to the item box at the top, and don't fall into the spikes at the edge. |
 
 **On most levels you can run off one side of the screen and come back on the other.**
 
@@ -103,11 +108,10 @@ A voice calls out your best moments, and the text appears on the TV:
 
 ## For the host
 
-In the lobby, your phone shows the settings. They apply to the whole match.
+In the lobby, your phone shows the settings. They apply to the whole match. The level isn't one of them: every round picks one at random, never the same twice in a row.
 
 | Setting | Choices |
 |---|---|
-| Level | A fixed level, or Random (a different one each round) |
 | Lives | 1 to 10 |
 | Rounds to win | 1, 2, 3 or 5 |
 | CPU players | Fill empty places with computer players, or Off (then at least 2 phones are needed) |

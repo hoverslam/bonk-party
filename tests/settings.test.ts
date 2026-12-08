@@ -7,7 +7,6 @@ import { DEFAULT_SETTINGS, SETTING_CHOICES, applySetting, type Settings } from '
 describe('host settings', () => {
   test('the defaults from 3.7', () => {
     assert.deepEqual(DEFAULT_SETTINGS, {
-      level: 'random',
       lives: 5,
       roundsToWin: 2,
       cpuPlayers: 'fill',
@@ -26,9 +25,8 @@ describe('host settings', () => {
     const s = { ...DEFAULT_SETTINGS };
     assert.ok(applySetting(s, 'lives', '10'));
     assert.ok(applySetting(s, 'roundsToWin', 5));
-    assert.ok(applySetting(s, 'level', '4'));
     assert.ok(applySetting(s, 'powerUps', 'off'));
-    assert.deepEqual(s, { ...DEFAULT_SETTINGS, lives: 10, roundsToWin: 5, level: '4', powerUps: 'off' });
+    assert.deepEqual(s, { ...DEFAULT_SETTINGS, lives: 10, roundsToWin: 5, powerUps: 'off' });
     assert.ok(!applySetting(s, 'lives', '10'), 'no change');
   });
 
@@ -38,7 +36,7 @@ describe('host settings', () => {
       ['lives', '11'],
       ['lives', '0'],
       ['roundsToWin', '4'],
-      ['level', '6'],
+      ['level', '4'],
       ['difficulty', 'insane'],
       ['announcerPack', 'default'],
       ['toString', 'x'],

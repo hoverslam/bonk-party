@@ -2,6 +2,7 @@
 // The text always shows in the middle of the arena, even when there is no sound for it.
 
 import { priority, type Announcement } from '../../shared/streaks.js';
+import { ARENA_W } from '../../shared/level.js';
 import { ARENA_X, ARENA_Y } from './arena.js';
 import type { Audio } from './audio.js';
 import { SLOT_COLORS } from '../common/slots.js';
@@ -86,7 +87,7 @@ export class Announcer {
   draw(ctx: CanvasRenderingContext2D, font: PixelFont, now: number): void {
     const c = this.current;
     if (!c) return;
-    const cx = ARENA_X + 320;
+    const cx = ARENA_X + ARENA_W / 2;
     // Pops in: one size bigger for the first tenth of a second.
     const pop = now - c.start < 0.1 ? 1 : 0;
     if (c.big) {

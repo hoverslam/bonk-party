@@ -1,5 +1,6 @@
 // TV start and lobby screens (DESIGN.md 11.3), drawn on the 960x540 canvas.
-// Everything important stays inside the 5% overscan margin (48 x 27 px).
+// Everything important stays inside the 5% overscan margin (48 x 27 px); only the HUD panels' content
+// starts a little closer to the edge, at 44 px (hud.ts).
 
 import { Button, type Settings } from '../../shared/protocol.js';
 import { SLOT_COLORS } from '../common/slots.js';
@@ -32,8 +33,6 @@ export interface LobbyView {
   qr: HTMLCanvasElement | null;
   slots: SlotView[];
   settings: Settings;
-  /** Level names, level 1 first. */
-  levelNames: string[];
 }
 
 /** Tiled background, scrolling slowly diagonally. */
@@ -93,9 +92,8 @@ export function drawLobby(ctx: CanvasRenderingContext2D, gfx: Gfx, view: LobbyVi
 
   // The host's current settings (11.3), in two columns under the player cards.
   const s = view.settings;
-  const level = s.level === 'random' ? 'RANDOM' : `${s.level} ${view.levelNames[Number(s.level) - 1] ?? ''}`;
   const columns = [
-    [`LEVEL: ${level}`, `LIVES: ${s.lives}`, `ROUNDS TO WIN: ${s.roundsToWin}`, `CPU PLAYERS: ${s.cpuPlayers}`, `CPU DIFFICULTY: ${s.difficulty}`],
+    [`LIVES: ${s.lives}`, `ROUNDS TO WIN: ${s.roundsToWin}`, `CPU PLAYERS: ${s.cpuPlayers}`, `CPU DIFFICULTY: ${s.difficulty}`],
     [`POWER-UPS: ${s.powerUps}`, `ANNOUNCER: ${s.announcer}`, `MUSIC: ${s.music}`, `SCREEN CRUNCH: ${s.crunch}`],
   ];
   const right = CARD.x[1]! + CARD.w;

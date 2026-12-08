@@ -11,7 +11,7 @@ An original browser game inspired by **Mario War** (Samuele Poletto, DOS, 2002):
 - Phones are the controllers: scan a QR code on the TV, and no app install is needed.
 - Power-ups from item boxes.
 - Unreal Tournament-style kill-streak announcer, with replaceable sound slots.
-- 5 levels at launch.
+- 10 levels.
 - Chiptune music.
 - One Docker image with no external services, no database and no runtime dependencies.
 - Runs on low-end hosts (512 MB RAM, weak CPU) and on the Fire TV Cube's Silk browser.
@@ -20,7 +20,7 @@ An original browser game inspired by **Mario War** (Samuele Poletto, DOS, 2002):
 
 ## 2. What is taken from the original
 
-Only gameplay ideas are taken from Mario War. The name, characters, graphics, sounds, music and levels are this game's own or come from the CC0 packs in section 11 (see section 17). The exception is the announcer voice lines, which come from *Unreal Tournament 2004* and are not licensed for redistribution (section 17).
+Only gameplay ideas are taken from Mario War. The name, characters, graphics, sounds, music and levels are this game's own or come from the free asset packs in section 11 (see section 17). The exception is the announcer voice lines, which come from *Unreal Tournament 2004* and are not licensed for redistribution (section 17).
 
 | Original Mario War gameplay | This game |
 |---|---|
@@ -39,7 +39,7 @@ Only gameplay ideas are taken from Mario War. The name, characters, graphics, so
 ### 3.1 Match flow
 
 1. **Lobby.** The TV shows the QR code, the room code and four player slots. Phones join, and the first phone to join is the **host**.
-2. **Setup.** The host picks the level and settings on their phone (see 3.7). Empty slots show "CPU".
+2. **Setup.** The host picks the settings on their phone (see 3.7). Empty slots show "CPU".
 3. **Countdown.** The announcer counts "3, 2, 1, Go!". Players can't move until "Go!".
 4. **Round.** Players play until one is left (see 3.5).
 5. **Round results.** Shows the winner, the round wins so far, kills, deaths and best streak for 5 seconds.
@@ -93,7 +93,6 @@ Only gameplay ideas are taken from Mario War. The name, characters, graphics, so
 
 | Setting | Options | Default |
 |---|---|---|
-| Level | 1–5, or Random each round | Random |
 | Lives | 1–10 | 5 |
 | Rounds to win | 1, 2, 3, 5 | 2 |
 | CPU players | Fill, Off | Fill |
@@ -104,6 +103,7 @@ Only gameplay ideas are taken from Mario War. The name, characters, graphics, so
 | Screen crunch | On, Off | On |
 
 - Settings can only be changed in the lobby. They stay the same for the whole match.
+- **The level can't be chosen.** Every round picks one at random, never the same as the round before.
 - *Screen crunch: Off* also switches off the shaking from the POW shockwave.
 - *Announcer: Off* silences the voice. The text is still shown (8.1).
 - The TV checks every setting the host's phone sends against the choices above and ignores anything else.
@@ -201,7 +201,7 @@ Only gameplay ideas are taken from Mario War. The name, characters, graphics, so
 ### 7.1 Format
 
 - **In the game, every level is drawn with the Pixel Adventure graphics** (terrain, backgrounds, boxes, traps). The letters and symbols below are only how a level's layout is stored in its file and sketched in this document.
-- The arena is **20 × 15 tiles of 32 × 32 pixels (640 × 480)**, the same grid as Mario War.
+- The arena is **21 × 15 tiles of 32 × 32 pixels (672 × 480)**: one column wider than Mario War's 20 × 15, so there is a middle column (column 10) and a level can be an exact mirror image around it.
 - Each level is a JSON file in `assets/levels/`:
 
 ```json
@@ -215,9 +215,9 @@ Only gameplay ideas are taken from Mario War. The name, characters, graphics, so
   "wrapY": true,
   "map": [
     "....................",
-    "... 15 rows of 20 characters ..."
+    "... 15 rows of 21 characters ..."
   ],
-  "saws": [{ "path": [[9, 12], [4, 12], [15, 12]], "speed": 1.5 }]
+  "saws": [{ "path": [[10, 12], [4, 12], [16, 12]], "speed": 1.5 }]
 }
 ```
 
@@ -225,7 +225,7 @@ Only gameplay ideas are taken from Mario War. The name, characters, graphics, so
 
 - `path` lists tile positions as `[column, row]`. The saw's center moves through the centers of these tiles.
 - The first point must be a `*` in the map, and every `*` needs a saw that starts there. The game refuses to load a level where they don't match.
-- The route is a loop: after the last point the saw goes straight back to the first. So `[[9, 12], [4, 12], [15, 12]]` moves back and forth between columns 4 and 15.
+- The route is a loop: after the last point the saw goes straight back to the first. So `[[10, 12], [4, 12], [16, 12]]` moves back and forth between columns 4 and 16.
 - `speed` is in pixels per update (60 updates per second). 1.0 is about 2 tiles per second.
 - Saws stand still during the countdown, like the players.
 
@@ -253,7 +253,7 @@ Only gameplay ideas are taken from Mario War. The name, characters, graphics, so
 | `stone` | Grey stone blocks | columns 0–2, rows 0–2 |
 | `jade` | Dark green stone blocks | columns 0–2, rows 8–10 |
 
-- All five levels use grey `stone` ground with `chain` platforms, so the only strong colors in the arena are the players' (11.6). The other styles still work for new levels.
+- All ten levels use grey `stone` ground with `chain` platforms, so the only strong colors in the arena are the players' (11.6). The other styles still work for new levels.
 
 - **Platform style** chooses the thin strip used for one-way platforms (`=`). Each strip is 16 × 5 pixels in three pieces (left end, middle, right end), drawn at the top of the tile.
 
@@ -287,105 +287,210 @@ Every route in these layouts follows the level rules in section 4: platforms are
 Settings: `wrapX: true`, `wrapY: true`. Background: `Blue.png`. Terrain: `stone`. Platforms: `chain`. Music: Chiptune Adventures *Stage 1*.
 
 ```
-....................
-....................
-....................
-........S...........
-......======........
-....................
-.S.......?.......S..
-====..........======
-....................
-....................
-...?...=====....?...
-....................
-.S..............S...
-########....########
-########....########
+.....................
+.....................
+.....................
+..........S..........
+.......=======.......
+.....................
+.S........?........S.
+=====...........=====
+.....................
+.....................
+...?....=====....?...
+.....................
+.S.................S.
+########.....########
+########.....########
 ```
 
 **Level 2: Twin Towers.** Two tall towers split the arena into an inner fighting pit and outer lanes. The tower tops are the high ground.
 Settings: `wrapX: true`, `wrapY: false`. Background: `Brown.png`. Terrain: `stone`. Platforms: `chain`. Music: Retro Game Music Pack *Level 1*.
 
 ```
-....................
-...?............?...
-....................
-...S...........S....
-..####........####..
-...##..........##...
-...##..........##...
-==.##...====...##.==
-...##..........##...
-...##..........##...
-==.##==..?...==##.==
-...##..........##...
-.S.##..S....S..##.S.
-####################
-####################
+.....................
+...?.............?...
+.....................
+...S.............S...
+..####.........####..
+...##...........##...
+...##...........##...
+==.##...=====...##.==
+...##...........##...
+...##...........##...
+==.##==...?...==##.==
+...##...........##...
+.S.##..S.....S..##.S.
+#####################
+#####################
 ```
 
 **Level 3: Sky Islands.** No floor. Falling off the bottom brings you back in at the top, so fights keep going in a loop.
 Settings: `wrapX: true`, `wrapY: true`. Background: `Purple.png`. Terrain: `stone`. Platforms: `chain`. Music: Chiptune Adventures *Stage 2*.
 
 ```
-....................
-....................
-....................
-.........?..........
-..S...........S.....
-.####........####...
-....................
-........====........
-..?............?....
-.....==....==.......
-....................
-.S......S......S....
-####...####...####..
-....................
-....................
+.....................
+.....................
+.....................
+..........?..........
+...S.............S...
+..####.........####..
+.....................
+........=====........
+...?.............?...
+......==.....==......
+.....................
+...S......S......S...
+.#####..#####..#####.
+.....................
+.....................
 ```
 
-**Level 4: Spike Pit.** The floor is covered in spikes, except two trampolines in the middle. The trampolines launch you into the center item box.
+**Level 4: Spike Pit.** The floor is covered in spikes, except three trampolines in the middle. The trampolines launch you into the center item box.
 Settings: `wrapX: true`, `wrapY: false`. Background: `Gray.png`. Terrain: `stone`. Platforms: `chain`. Music: Retro Game Music Pack *Level 2*.
 
 ```
-....................
-....................
-.........S..........
-...?....====....?...
-....................
-.S................S.
-=====..........=====
-....................
-.....S...?....S.....
-....====....====....
-....................
-S..................S
-##................##
-##^^^^^^TT^^^^^^^^##
-####################
+.....................
+.....................
+..........S..........
+...?....=====....?...
+.....................
+.S.................S.
+=====...........=====
+.....................
+.....S....?....S.....
+....====.....====....
+.....................
+S...................S
+##.................##
+##^^^^^^^TTT^^^^^^^##
+#####################
 ```
 
 **Level 5: Sawmill.** One saw moves up and down through the middle, and another runs along the ground. The middle platforms fall when you stand on them.
-Settings: `wrapX: true`, `wrapY: false`. Background: `Yellow.png`. Terrain: `stone`. Platforms: `chain`. Music: Retro Game Music Pack *Level 3*. Saws: one moving vertically on column 9 between rows 1 and 9 (speed 1.0), one moving horizontally on row 12 between columns 4 and 15 (speed 1.5).
+Settings: `wrapX: true`, `wrapY: false`. Background: `Yellow.png`. Terrain: `stone`. Platforms: `chain`. Music: Retro Game Music Pack *Level 3*. Saws: one moving vertically on column 10 between rows 1 and 9 (speed 1.0), one moving horizontally on row 12 between columns 4 and 16 (speed 1.5).
 
 ```
-....................
-....................
-....................
-..S..............S..
-.====..........====.
-....................
-S.....?..*...?.....S
-==................==
-....................
-....................
-.....FFF....FFF.....
-....................
-.S.......*........S.
-####################
-####################
+.....................
+.....................
+.....................
+..S...............S..
+.====...........====.
+.....................
+S.....?...*...?.....S
+==.................==
+.....................
+.....................
+.....FFF.....FFF.....
+.....................
+.S........*........S.
+#####################
+#####################
+```
+
+**Level 6: Cage.** No wrapping at all: walls on both sides and a ceiling, so a chase ends in a corner. Two item boxes hang from the ceiling over the top platform, and a bunker in the middle splits the floor in two.
+Settings: `wrapX: false`, `wrapY: false`. Background: `Gray.png`. Terrain: `stone`. Platforms: `chain`. Music: Three Red Hearts *Rumble at the Gates*.
+
+```
+#####################
+#.......?...?.......#
+#...................#
+#.S...............S.#
+#===...=======...===#
+#...................#
+#...................#
+#?...====...====...?#
+#...................#
+#.........S.........#
+#===....#####....===#
+#.......#####.......#
+#..S....#####....S..#
+#####################
+#####################
+```
+
+**Level 7: Bounce House.** The top floor is 7 rows above the islands, too high to jump: the two trampolines are the way up. The gap between the islands drops you back in at the top, onto the middle platform, and a ledge across the side edge catches players who walk off the top floor.
+Settings: `wrapX: true`, `wrapY: true`. Background: `Green.png`. Terrain: `stone`. Platforms: `chain`. Music: Three Red Hearts *Box Jump*.
+
+```
+.....................
+.....................
+.....................
+....?...........?....
+.....................
+...S......S......S...
+..====..=====..====..
+.....................
+.....................
+.....................
+==.................==
+.....................
+...S.T.........T.S...
+..######.....######..
+.....................
+```
+
+**Level 8: Crumble Bridge.** A bridge spans the arena over a spike pit. Its middle 11 tiles, under the item box, are falling platforms; the 3 tiles at each end are solid ground with a spawn point. Falling through a hole lands you in the spikes.
+Settings: `wrapX: true`, `wrapY: false`. Background: `Purple.png`. Terrain: `stone`. Platforms: `chain`. Music: Three Red Hearts *Deep Blue*.
+
+```
+.....................
+.....................
+........?...?........
+.....................
+........S...S........
+##.....=======.....##
+##.................##
+##.................##
+##FFFF....?....FFFF##
+##.................##
+##.S.............S.##
+#####FFFFFFFFFFF#####
+#####...........#####
+#####^^^^^^^^^^^#####
+#####################
+```
+
+**Level 9: Grinder.** A saw laps the central block clockwise: along its roof, down one side, along the floor beneath it and back up, about 12 seconds per lap. The two item boxes are in the block's underside, right in the saw's lane.
+Settings: `wrapX: true`, `wrapY: false`. Background: `Brown.png`. Terrain: `stone`. Platforms: `chain`. Music: Three Red Hearts *Out of Time*. Saw: a loop around the block through columns 6 and 14 and rows 6 and 11, starting at the middle of its roof (speed 1.2).
+
+```
+.....................
+.....................
+..?...............?..
+.....................
+.S.................S.
+=====...........=====
+..........*..........
+.......#######.......
+.......#######.......
+.====..##?.?##..====.
+.....................
+..S...............S..
+#####################
+#####################
+#####################
+```
+
+**Level 10: Ziggurat.** King of the hill: a stepped pyramid with 2-row steps fills the middle, with an item box above its peak. The edge of the floor is spikes with ledges over them, and high platforms on both sides hold two more boxes.
+Settings: `wrapX: true`, `wrapY: false`. Background: `Yellow.png`. Terrain: `stone`. Platforms: `chain`. Music: Three Red Hearts *Pixel War 2*.
+
+```
+.....................
+.....................
+.....................
+..?...............?..
+..........?..........
+..S...............S..
+.====...........====.
+........#####........
+........#####........
+......#########......
+==....#########....==
+....#############....
+..S.#############.S..
+^^#################^^
+#####################
 ```
 
 ---
@@ -495,9 +600,10 @@ The files were chosen by category, name and length. Listen to them once the game
 
 ### 9.2 Music
 
-Looping chiptune music by **Juhani Junkala** (CC0) from two packs:
-- *Chiptune Adventures* (the "4 Chiptunes (Adventure)" download), already OGG files.
-- *Retro Game Music Pack* (the "5 Chiptunes (Action)" download). It contains WAV files only, about 50 MB in total. They are converted to OGG for the game (see 11.5).
+Looping chiptune music from three packs:
+- *Chiptune Adventures* by **Juhani Junkala** (CC0; the "4 Chiptunes (Adventure)" download), already OGG files.
+- *Retro Game Music Pack* by **Juhani Junkala** (CC0; the "5 Chiptunes (Action)" download). It contains WAV files only, about 50 MB in total. They are converted to OGG for the game (see 11.5).
+- *Three Red Hearts - Prepare to Dev* by **tallbeard** (https://tallbeard.itch.io/three-red-hearts-prepare-to-dev), already OGG files. Used for levels 6 to 10.
 
 The files go in `assets/music/` under short names and are assigned in `assets/music/music.json`.
 
@@ -510,6 +616,11 @@ The files go in `assets/music/` under short names and are assigned in `assets/mu
 | Level 3: Sky Islands | Chiptune Adventures — *2. Stage 2* | `level3.ogg` | 0:56 |
 | Level 4: Spike Pit | Retro Game Music Pack — *Level 2* | `level4.ogg` | 1:13 |
 | Level 5: Sawmill | Retro Game Music Pack — *Level 3* | `level5.ogg` | 1:22 |
+| Level 6: Cage | Three Red Hearts — *Rumble at the Gates* | `level6.ogg` | 1:31 |
+| Level 7: Bounce House | Three Red Hearts — *Box Jump* | `level7.ogg` | 1:39 |
+| Level 8: Crumble Bridge | Three Red Hearts — *Deep Blue* | `level8.ogg` | 1:46 |
+| Level 9: Grinder | Three Red Hearts — *Out of Time* | `level9.ogg` | 1:01 |
+| Level 10: Ziggurat | Three Red Hearts — *Pixel War 2* | `level10.ogg` | 0:53 |
 | Deciding round (a player is one round win away from winning the match; only when *Rounds to win* is 2 or more, otherwise every round would be one) | Chiptune Adventures — *3. Boss Fight* | `deciding.ogg` | 1:12 |
 | Match results | Retro Game Music Pack — *Ending* | `ending.ogg` | 0:45 |
 
@@ -642,15 +753,15 @@ The TV keyboard also stands in for the host's phone: Enter starts a match in the
 ### 11.2 Resolution and scaling
 
 - **Internal canvas: 960 × 540 pixels (16:9).** It scales by exactly ×2 to 1080p and ×4 to 4K, with smoothing off so pixels stay sharp. Smaller screens (for example 720p) show it at ×1 with black borders.
-- **The arena (640 × 480) sits in the middle.** The two 160-pixel side columns hold the HUD, two players per side. Each HUD panel runs from the overscan margin to 8 pixels short of the arena, so a dark gap separates them. There are 30-pixel margins above and below the arena.
-- **Overscan safety:** all important information stays at least 5% away from the screen edges, because some TVs cut them off.
+- **The arena (672 × 480) sits in the middle**, from x 144 to 816. The two 144-pixel side columns hold the HUD, two players per side. Each HUD panel is 96 pixels wide (88 for its content) and ends 8 pixels short of the arena, so a dark gap separates them. There are 30-pixel margins above and below the arena. The arena's frame is drawn 1 pixel outside it, and the panels line up with the frame at the top and bottom (y 29 to 511).
+- **Overscan safety:** important information stays about 5% away from the screen edges, because some TVs cut them off. The HUD panels' content starts 44 pixels from the edge (4.6%), so that the wider arena fits.
 
 ```
 +----------+------------------------------+----------+
 |  P1      |                              |  P2      |
 |  lives   |                              |  lives   |
-|  [item]  |        ARENA 640x480         |  [item]  |
-|----------|        (20x15 tiles)         |----------|
+|  [item]  |        ARENA 672x480         |  [item]  |
+|----------|        (21x15 tiles)         |----------|
 |  P3      |                              |  P4      |
 |  lives   |                              |  lives   |
 |  [item]  |                              |  [item]  |
@@ -695,6 +806,7 @@ The TV keyboard also stands in for the host's phone: Enter starts a match in the
 | *512 Sound Effects* zip | `assets/announcer/` | Copy the files from 8.2 and rename each one to its event ID, for example `sfx_coin_cluster8.wav` → `monster_kill.wav`. |
 | *Chiptune Adventures* (OGG) zip | `assets/music/` | Copy the four OGG files and rename them as in 9.2: *Stage 1* → `level1.ogg`, *Stage 2* → `level3.ogg`, *Boss Fight* → `deciding.ogg`, *Stage Select* → `lobby.ogg`. |
 | *5 Chiptunes (Action)* zip | `assets/music/` | Convert the five WAV files to OGG and name them as in 9.2: *Title Screen* → `title.ogg`, *Level 1* → `level2.ogg`, *Level 2* → `level4.ogg`, *Level 3* → `level5.ogg`, *Ending* → `ending.ogg`. Together they shrink from about 50 MB to about 6 MB. |
+| *Three Red Hearts - Prepare to Dev* | `assets/music/` | Copy five OGG files and rename them as in 9.2: *Rumble at the Gates* → `level6.ogg`, *Box Jump* → `level7.ogg`, *Deep Blue* → `level8.ogg`, *Out of Time* → `level9.ogg`, *Pixel War 2* → `level10.ogg`. |
 
 - **Converting a WAV file to OGG** uses the free tool ffmpeg, for example:
   `ffmpeg -i "Juhani Junkala [Retro Game Music Pack] Level 1.wav" -c:a libvorbis -q:a 5 level2.ogg`
@@ -777,7 +889,7 @@ All messages are small JSON objects.
 | Server → TV | `player` | `slot`, `name` (null when the slot is free), `connected`, `host` |
 | Server → TV or phone | `error` | `code`: `no_room`, `room_full`, `room_closed`, `replaced` (opened again somewhere else), `busy` or `too_many` (a server limit, 12.5) or `bad_request` |
 | Phone → TV | `in` | `b`: button bitmask (left = 1, right = 2, down = 4, jump = 8, action = 16), `s`: sequence number. The server adds `slot`. |
-| TV → phone | `st` | `to`, `lives`, `item` (name and uses left), `phase` (lobby / countdown / play / paused / out / results), `isHost`, and when they apply: `dead` (waiting to respawn), `stats` (the round's result), `match` (the match's result), `waiting` (joined during a match), `settings` and `canStart` (in the lobby), `options` (to the host in the lobby: the level names) |
+| TV → phone | `st` | `to`, `lives`, `item` (name and uses left), `phase` (lobby / countdown / play / paused / out / results), `isHost`, and when they apply: `dead` (waiting to respawn), `stats` (the round's result), `match` (the match's result), `waiting` (joined during a match), `settings` and `canStart` (in the lobby) |
 | TV → phone | `buzz` | `to`, vibration pattern |
 | Host phone → TV | `settings` | only the settings that change, as text (for example `"lives": "7"`) |
 | Host phone → TV | `start`, `kick`, `pause`, `resume`, `end` | (`slot` for kick) |
@@ -931,7 +1043,7 @@ HTTPS is optional. If the host or a proxy in front of it provides HTTPS, the gam
   - hazards: spikes, saws, trampolines and falling platforms, and bots avoiding them,
   - host settings: only valid choices are taken,
   - the server: rooms, messages, the safety limits (12.5) and the caching and compression rules (12.6),
-  - level loading and checks: 20 × 15, at least 4 spawn points, every spot reachable from every spawn point, and every item box hittable from below. Routes are checked with the real physics, using the bots' navigation map.
+  - level loading and checks: 21 × 15, at least 4 spawn points, every spot reachable from every spawn point, and every item box hittable from below. Routes are checked with the real physics, using the bots' navigation map.
 - **Browser test** (`npm run test:browser`, development only, not in the image):
   - Headless Chrome, driven by Playwright, opens the TV page plus four simulated phones. Playwright is installed separately (`npm i -D playwright`, `npx playwright install chromium`), so `npm ci` and the image stay small.
   - All four phones join and their buttons reach the TV. Then three leave, and the host plays a 1-life match against bots until the match results show.
@@ -968,6 +1080,7 @@ The game is built one milestone at a time, in this order. Each milestone builds 
 - **Graphics:** *Pixel Adventure 1* by Pixel Frog — https://pixelfrog-assets.itch.io/pixel-adventure-1
 - **Sound effects:** *512 Sound Effects (8-bit style)* by SubspaceAudio — https://opengameart.org/content/512-sound-effects-8-bit-style
 - **Music:** *5 Chiptunes (Action)* and *4 Chiptunes (Adventure)* by Juhani Junkala (SubspaceAudio) — https://opengameart.org/content/5-chiptunes-action and https://opengameart.org/content/4-chiptunes-adventure
+- **Music for levels 6 to 10:** *Three Red Hearts - Prepare to Dev* by tallbeard — https://tallbeard.itch.io/three-red-hearts-prepare-to-dev
 - **QR codes:** *qrcode-generator* by Kazuhiko Arase (MIT license)
 - **Fonts:** *Press Start 2P* by CodeMan38 and *VT323* by Peter Hull, both under the SIL Open Font License 1.1
 - **Announcer voice lines:** the *Unreal Tournament 2004* announcer, © Epic Games, from The Sounds Resource — https://sounds.spriters-resource.com/pc_computer/unrealtournament2004/asset/417097/ . Not covered by the project's license.

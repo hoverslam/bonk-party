@@ -11,8 +11,8 @@ import { TILE, Tile, parseLevel, tileAt, type Level } from '../shared/level.js';
 import { PHYSICS, TRAMPOLINE_TOP, type Input } from '../shared/physics.js';
 import { Button } from '../shared/protocol.js';
 
-const EMPTY = '....................';
-const FLOOR = '####################';
+const EMPTY = '.....................';
+const FLOOR = '#####################';
 
 function level(rows: string[], saws: { path: [number, number][]; speed: number }[] = []): Level {
   const map = [...Array.from({ length: 15 - rows.length }, () => EMPTY), ...rows];
@@ -44,7 +44,7 @@ const deaths = (events: GameEvent[]) => events.filter((e) => e.type === 'death')
 
 describe('spikes', () => {
   // Spikes on the floor of row 13 from column 5 on; floor below.
-  const pit = level(['.....^^^^^^^^^^.....', FLOOR]);
+  const pit = level(['.....^^^^^^^^^^......', FLOOR]);
   const standY = 14 * TILE - PHYSICS.height;
 
   test('falling into spikes kills, with no killer', () => {
@@ -87,7 +87,7 @@ describe('spikes', () => {
 
 describe('saws', () => {
   // A saw going back and forth on row 12 between columns 4 and 15, a floor at row 13.
-  const sawLevel = level(['....*...............', FLOOR, FLOOR], [{ path: [[4, 12], [15, 12]], speed: 2 }]);
+  const sawLevel = level(['....*................', FLOOR, FLOOR], [{ path: [[4, 12], [15, 12]], speed: 2 }]);
   const standY = 13 * TILE - PHYSICS.height;
 
   test('a saw follows its route as a loop: there and back', () => {
@@ -121,7 +121,7 @@ describe('saws', () => {
 });
 
 describe('trampolines', () => {
-  const tramp = level(['.........T..........', FLOOR]);
+  const tramp = level(['.........T...........', FLOOR]);
 
   test('landing on one launches the player about 7 tiles high, with a trampoline event', () => {
     const world = createWorld(tramp);
@@ -146,7 +146,7 @@ describe('trampolines', () => {
 });
 
 describe('falling platforms', () => {
-  const platforms = level(['.......FFF..........', EMPTY, EMPTY, FLOOR]);
+  const platforms = level(['.......FFF...........', EMPTY, EMPTY, FLOOR]);
   const onTop = 11 * TILE - PHYSICS.height;
 
   test('drops 0.5 s after being stood on, and comes back 4 s later', () => {

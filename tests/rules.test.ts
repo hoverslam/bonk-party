@@ -8,8 +8,8 @@ import { TILE, parseLevel, type Level, type LevelData } from '../shared/level.js
 import { PHYSICS, spawnBody, type Input } from '../shared/physics.js';
 import { Button } from '../shared/protocol.js';
 
-const EMPTY = '....................';
-const FLOOR = '####################';
+const EMPTY = '.....................';
+const FLOOR = '#####################';
 
 function level(rows: string[], wrapY = false): Level {
   const map = [...Array.from({ length: 15 - rows.length }, () => EMPTY), ...rows];
@@ -89,7 +89,7 @@ describe('Stomping', () => {
   });
 
   test('hitting a player from below bumps them up; nobody dies', () => {
-    const world = createWorld(level(['....===.............', EMPTY, EMPTY, FLOOR]));
+    const world = createWorld(level(['....===..............', EMPTY, EMPTY, FLOOR]));
     const top = alive(world, 1, 5 * TILE + 6, 11 * TILE - PHYSICS.height); // on the platform
     const low = alive(world, 0, 5 * TILE + 6, FLOOR_Y);
     let bumped = false;

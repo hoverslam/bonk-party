@@ -38,8 +38,6 @@ const PING_MS = 2000;
 
 const state = {
   code: normalizeCode(location.pathname.match(/^\/c\/([A-Za-z]{4})/)?.[1]) ?? '',
-  /** Level names, from the TV (for the host's settings). */
-  levels: [] as string[],
   name: localStorage.getItem(NAME_KEY) ?? '',
   joined: false,
   showingResults: false,
@@ -99,9 +97,6 @@ function onState(msg: StateMsg): void {
   const start = $<HTMLButtonElement>('start-button');
   start.hidden = !hostLobby;
   start.disabled = !msg.canStart;
-  if (msg.options) {
-    state.levels = msg.options.levels;
-  }
   const showingSettings = hostLobby && !!msg.settings;
   $('settings').hidden = !showingSettings;
   pad.classList.toggle('host-lobby', showingSettings);
@@ -150,7 +145,6 @@ function onState(msg: StateMsg): void {
 
 /** The settings and their choices (3.7). Labels for values that aren't shown as they are. */
 const SETTINGS: { key: keyof Settings; name: string }[] = [
-  { key: 'level', name: 'Level' },
   { key: 'powerUps', name: 'Power-ups' },
   { key: 'lives', name: 'Lives' },
   { key: 'difficulty', name: 'CPU difficulty' },
@@ -160,7 +154,7 @@ const SETTINGS: { key: keyof Settings; name: string }[] = [
   { key: 'crunch', name: 'Screen crunch' },
   { key: 'music', name: 'Music' },
 ];
-const LABELS: Record<string, string> = { random: 'Random', fill: 'Fill', off: 'Off', on: 'On', few: 'Few', normal: 'Normal', many: 'Many', easy: 'Easy', hard: 'Hard' };
+const LABELS: Record<string, string> = { fill: 'Fill', off: 'Off', on: 'On', few: 'Few', normal: 'Normal', many: 'Many', easy: 'Easy', hard: 'Hard' };
 
 function choicesOf(key: keyof Settings): { value: string; label: string }[] {
   return (SETTING_CHOICES[key] as readonly (string | number)[]).map((c) => ({ value: String(c), label: LABELS[String(c)] ?? String(c) }));
@@ -195,12 +189,6 @@ function showSettings(settings: Settings): void {
   for (const choice of panel.querySelectorAll<HTMLElement>('.choice')) {
     const value = String(settings[choice.dataset.setting as keyof Settings]);
     for (const button of choice.querySelectorAll<HTMLButtonElement>('button')) button.classList.toggle('on', button.dataset.value === value);
-  }
-  // The chosen level by name.
-  const levelName = panel.querySelector<HTMLElement>('.choice[data-setting="level"]')?.previousElementSibling as HTMLElement | null;
-  if (levelName) {
-    const name = settings.level === 'random' ? '' : (state.levels[Number(settings.level) - 1] ?? '');
-    levelName.textContent = name ? `Level · ${name}` : 'Level';
   }
 }
 
