@@ -1,5 +1,9 @@
 # Bonk Party
 
+[![CI](https://github.com/hoverslam/bonk-party/actions/workflows/ci.yml/badge.svg)](https://github.com/hoverslam/bonk-party/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/hoverslam/bonk-party)](https://github.com/hoverslam/bonk-party/releases)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+
 A party game for up to four players on one screen: jump on each other's heads until one player is left standing. The game runs in a web browser on a TV, and every player uses their own phone as the controller. They scan a QR code, and there's no app to install. Empty places are filled with computer players.
 
 ![A match on the TV: four players, a saw, and the announcer calling DOUBLE KILL](docs/images/game.png)
@@ -14,16 +18,17 @@ A party game for up to four players on one screen: jump on each other's heads un
 - 7 power-ups, a kill-streak announcer, sound effects and chiptune music
 - The host sets up, starts and pauses the match from their phone
 
-**How to play:** [docs/PLAYING.md](docs/PLAYING.md). **How it's built:** [docs/DESIGN.md](docs/DESIGN.md).
+**How to play:** [docs/PLAYING.md](docs/PLAYING.md). **How it's built:** [docs/DESIGN.md](docs/DESIGN.md). **What changed:** [CHANGELOG.md](CHANGELOG.md). **Contributing:** [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Running it
 
 ### With Docker
 
 ```sh
-docker build -t bonk-party .
-docker run -d --name bonk-party -p 8080:8080 bonk-party
+docker run -d --name bonk-party -p 8080:8080 ghcr.io/hoverslam/bonk-party:latest
 ```
+
+The image runs on 64-bit PCs and servers (amd64) and on ARM computers such as a Raspberry Pi 4 or 5 (arm64). Use a version number instead of `latest`, for example `:1.0.0`, to stay on one release. `:edge` is the newest unreleased code. To build the image yourself instead: `docker build -t bonk-party .`
 
 1. On the TV, open `http://<server address>:8080`. Use the computer's network address, for example `http://192.168.1.20:8080`, not `localhost`, because the phones have to reach the same address.
 2. Press OK or click once. This turns on the sound and fullscreen.

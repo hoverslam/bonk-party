@@ -1,5 +1,9 @@
+# The base image is pinned to a digest so every build uses the same Node; Dependabot updates it.
+#
 # Stage 1: compile the TypeScript and compress the code and JSON files (DESIGN.md 12.6).
-FROM node:22-alpine AS build
+# It runs on the build machine's own platform: its output is plain JS and JSON, the same for
+# every platform, so an arm64 image needs no slow emulation.
+FROM --platform=$BUILDPLATFORM node:22-alpine@sha256:4e5e4d771c83a7427bf92fa7706b43a3bb0e0374ff2583319a4af2e46e05e694 AS build
 WORKDIR /src
 COPY package.json package-lock.json ./
 RUN npm ci --no-audit --no-fund
@@ -14,7 +18,7 @@ COPY assets ./assets
 RUN node scripts/compress.mjs dist assets
 
 # Stage 2: only the compiled files and the assets. No runtime dependencies.
-FROM node:22-alpine
+FROM node:22-alpine@sha256:4e5e4d771c83a7427bf92fa7706b43a3bb0e0374ff2583319a4af2e46e05e694
 ENV NODE_ENV=production \
     PORT=8080
 WORKDIR /app
