@@ -1,0 +1,42 @@
+# Weekly update pull requests. Their titles follow Conventional Commits like every other pull
+# request: tool and workflow updates don't make a release, a new Node base image does (fix:),
+# because it changes what runs in the image.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: chore
+      include: scope
+    groups:
+      npm:
+        patterns: ["*"]
+    ignore:
+      # The types follow the Node version in the image (22), not the newest Node.
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: ci
+      include: scope
+    groups:
+      actions:
+        patterns: ["*"]
+
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: fix
+      include: scope
+    ignore:
+      # Security and patch updates of Node 22 only; moving to a new Node is a deliberate change.
+      - dependency-name: node
+        update-types: ["version-update:semver-major"]

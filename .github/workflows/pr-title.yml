@@ -1,0 +1,24 @@
+# Pull requests are squash-merged, so each title becomes one commit on main, and release-please
+# reads those commits for the next version and the changelog. This check makes every title follow
+# Conventional Commits (https://www.conventionalcommits.org), for example:
+#   feat: add level 11          -> new minor version, listed under Features
+#   fix: bots stuck on spikes   -> new patch version, listed under Bug Fixes
+#   feat!: new save format      -> new major version (the ! marks a breaking change)
+#   docs: / chore: / ci: / refactor: / test: / build: / style: / perf: / revert:
+name: PR title
+
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize]
+
+permissions:
+  pull-requests: read
+
+jobs:
+  check:
+    name: Conventional Commits
+    runs-on: ubuntu-latest
+    steps:
+      - uses: amannn/action-semantic-pull-request@v6
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

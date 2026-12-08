@@ -1,4 +1,5 @@
 .git
+.github
 .gitignore
 .dockerignore
 Dockerfile
@@ -9,4 +10,3 @@ tests
 test-results
 playwright-report
 *.md
-scripts/deploy.sh
