@@ -154,7 +154,7 @@ const SETTINGS: { key: keyof Settings; name: string }[] = [
   { key: 'crunch', name: 'Screen crunch' },
   { key: 'music', name: 'Music' },
 ];
-const LABELS: Record<string, string> = { fill: 'Fill', off: 'Off', on: 'On', few: 'Few', normal: 'Normal', many: 'Many', easy: 'Easy', hard: 'Hard' };
+const LABELS: Record<string, string> = { fill: 'Fill', off: 'Off', on: 'On', few: 'Few', normal: 'Normal', many: 'Many', easy: 'Easy', hard: 'Hard', expert: 'Expert' };
 
 function choicesOf(key: keyof Settings): { value: string; label: string }[] {
   return (SETTING_CHOICES[key] as readonly (string | number)[]).map((c) => ({ value: String(c), label: LABELS[String(c)] ?? String(c) }));

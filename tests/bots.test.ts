@@ -117,7 +117,7 @@ describe('bots', () => {
     }
   });
 
-  test('bots never step onto spikes', () => {
+  test('bots never step onto spikes by themselves', () => {
     const level = parseLevel({
       name: 'spike pit',
       background: 'Blue',
@@ -142,8 +142,19 @@ describe('bots', () => {
     const world = createWorld(level, { random: seeded(5) });
     for (let slot = 0; slot < 4; slot++) addPlayer(world, slot);
     let touched = 0;
-    run(world, [new Bots(level, [0, 1, 2, 3], 'hard', seeded(6))], 60, () => {
-      for (const p of world.players) if (p?.state === 'alive' && onSpikes(level, p.body)) touched++;
+    // Players push each other apart side by side and trade speeds: being pushed off a ledge isn't
+    // the bot's own step, so touches soon after brushing against someone don't count.
+    const lastContact = [-Infinity, -Infinity, -Infinity, -Infinity];
+    // Expert makes no mistakes; the lower difficulties sometimes misjudge a jump (hazards.test.ts).
+    run(world, [new Bots(level, [0, 1, 2, 3], 'expert', seeded(6))], 60, () => {
+      for (const p of world.players) {
+        if (p?.state !== 'alive') continue;
+        const near = world.players.some(
+          (o) => o && o !== p && o.state === 'alive' && Math.abs(o.body.x - p.body.x) <= PHYSICS.width + 1 && Math.abs(o.body.y - p.body.y) < PHYSICS.height,
+        );
+        if (near) lastContact[p.slot] = world.tick;
+        if (onSpikes(level, p.body) && world.tick - lastContact[p.slot]! > 60) touched++;
+      }
     });
     assert.equal(touched, 0);
   });
@@ -170,6 +181,27 @@ describe('bots', () => {
       if (world.round.winner === 0) wins++;
     }
     assert.ok(wins >= 6, `Hard won ${wins} of ${rounds}`);
+  });
+
+  test('each difficulty is a step up from the one below', () => {
+    const levels: Difficulty[] = ['easy', 'normal', 'hard', 'expert'];
+    for (let d = 0; d + 1 < levels.length; d++) {
+      const [weak, strong] = [levels[d]!, levels[d + 1]!];
+      let weakKos = 0;
+      let strongKos = 0;
+      for (let r = 0; r < 6; r++) {
+        const random = seeded(100 * d + r + 1);
+        const world = createWorld(meadow, { random });
+        const [w, s] = r % 2 ? [0, 1] : [1, 0];
+        addPlayer(world, w);
+        addPlayer(world, s);
+        run(world, [new Bots(meadow, [w], weak, random), new Bots(meadow, [s], strong, random)], 300);
+        weakKos += world.players[w]!.kills;
+        strongKos += world.players[s]!.kills;
+      }
+      // scripts/bot-ladder.mjs measures this on every level; here it is just checked to hold.
+      assert.ok(strongKos > weakKos * 1.2, `${strong} ${strongKos} knockouts against ${weak} ${weakKos}`);
+    }
   });
 });
 

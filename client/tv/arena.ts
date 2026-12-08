@@ -301,8 +301,8 @@ function drawPlayer(ctx: CanvasRenderingContext2D, level: Level, sprites: Sprite
       // Stunned by a POW: the Hit animation and stars over the head (11.1).
       const sheet = p.stunned > 0 ? sheets.hit : sheets[b.pose];
       const frame = p.stunned > 0 ? frameOf(p.stunned) : frameOf(b.poseTicks);
-      // Invincible: a rainbow flash, slowing down in the last 2 seconds (5.2).
-      const rainbow = p.star > 0 && (p.star > 120 || Math.floor(p.star / 6) % 2 === 0);
+      // Invincible: a rainbow flash, blinking at the end (5.2).
+      const rainbow = p.star > 0 && (p.star > ITEMS.starWarnTicks || Math.floor(p.star / 6) % 2 === 0);
       const hue = (tick * 24) % 360;
       wrapped(level, sx, sy, 32, (dx, dy) => {
         if (rainbow) drawTinted(ctx, sheet, frame, dx, dy, b.facingLeft, `hsl(${hue}, 100%, 60%)`);

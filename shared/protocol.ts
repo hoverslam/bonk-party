@@ -36,7 +36,7 @@ export function cleanName(value: unknown): string {
 
 export type CpuPlayers = 'fill' | 'off';
 export type OnOff = 'on' | 'off';
-export type Difficulty = 'easy' | 'normal' | 'hard';
+export type Difficulty = 'easy' | 'normal' | 'hard' | 'expert';
 /** How often item boxes come back (5.1); 'off' removes them. */
 export type PowerUpRate = 'off' | 'few' | 'normal' | 'many';
 
@@ -69,7 +69,7 @@ export const SETTING_CHOICES: { [K in keyof Settings]: readonly Settings[K][] } 
   roundsToWin: [1, 2, 3, 5],
   cpuPlayers: ['fill', 'off'],
   powerUps: ['off', 'few', 'normal', 'many'],
-  difficulty: ['easy', 'normal', 'hard'],
+  difficulty: ['easy', 'normal', 'hard', 'expert'],
   announcer: ['on', 'off'],
   music: ['on', 'off'],
   crunch: ['on', 'off'],

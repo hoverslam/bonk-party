@@ -182,23 +182,27 @@ describe('bots and hazards', () => {
     for (const n of [4, 5]) {
       const data = JSON.parse(readLevel(n));
       const lvl = parseLevel(data);
-      for (const difficulty of ['normal', 'hard'] as const) {
-        let seed = 7 * n;
-        const random = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
-        const world = createWorld(lvl, { random });
-        for (const slot of [0, 1, 2, 3]) addPlayer(world, slot);
-        const bots = new Bots(lvl, [0, 1, 2, 3], difficulty, random);
+      for (const difficulty of ['easy', 'normal', 'hard', 'expert'] as const) {
         let hazardDeaths = 0;
         let allDeaths = 0;
-        for (let t = 0; t < 180 * 60 && world.round.phase !== 'over'; t++) {
-          const inputs: Input[] = [IDLE, IDLE, IDLE, IDLE];
-          bots.update(world, inputs);
-          stepWorld(world, inputs);
-          hazardDeaths += world.events.filter((e) => e.type === 'death' && e.cause === 'hazard').length;
-          allDeaths += world.events.filter((e) => e.type === 'death').length;
+        // A few rounds: in one round, a single unlucky death is already a lot.
+        for (const round of [0, 1]) {
+          let seed = 7 * n + 1000 * round;
+          const random = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
+          const world = createWorld(lvl, { random });
+          for (const slot of [0, 1, 2, 3]) addPlayer(world, slot);
+          const bots = new Bots(lvl, [0, 1, 2, 3], difficulty, random);
+          for (let t = 0; t < 180 * 60 && world.round.phase !== 'over'; t++) {
+            const inputs: Input[] = [IDLE, IDLE, IDLE, IDLE];
+            bots.update(world, inputs);
+            stepWorld(world, inputs);
+            hazardDeaths += world.events.filter((e) => e.type === 'death' && e.cause === 'hazard').length;
+            allDeaths += world.events.filter((e) => e.type === 'death').length;
+          }
+          assert.equal(world.round.phase, 'over', `${data.name}, ${difficulty}: the round ends`);
         }
-        assert.equal(world.round.phase, 'over', `${data.name}, ${difficulty}: the round ends`);
-        // Being pushed or bounced onto a hazard happens; walking into one shouldn't.
+        // Being pushed or bounced onto a hazard happens, and the lower difficulties make mistakes;
+        // walking into one shouldn't be common.
         assert.ok(hazardDeaths <= allDeaths * 0.1, `${data.name}, ${difficulty}: ${hazardDeaths} of ${allDeaths} deaths on hazards`);
       }
     }

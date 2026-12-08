@@ -25,7 +25,7 @@ export interface PowerUpInfo {
 
 export const POWER_UPS: Record<PowerUp, PowerUpInfo> = {
   life: { active: false, weight: 1, callout: 'EXTRA LIFE!', label: 'Extra life', uses: 0 },
-  star: { active: false, weight: 1, callout: 'INVINCIBLE!', label: 'Invincible', uses: 0 },
+  star: { active: false, weight: 0.7, callout: 'INVINCIBLE!', label: 'Invincible', uses: 0 },
   doubleJump: { active: false, weight: 2, callout: 'DOUBLE JUMP!', label: 'Double jump', uses: 0 },
   shield: { active: false, weight: 2, callout: 'SHIELD!', label: 'Shield', uses: 0 },
   fireball: { active: true, weight: 2, callout: 'FIREBALL!', label: 'Fireball', uses: 3 },
@@ -46,7 +46,9 @@ export const ITEMS = {
   itemSpeed: 1.5,
   itemPop: 4,
   maxLives: 10,
-  starTicks: 8 * SECOND,
+  starTicks: 5 * SECOND,
+  /** The rainbow flash blinks during the last part, as a warning. */
+  starWarnTicks: 1.5 * SECOND,
   shieldTicks: 15 * SECOND,
   /** After the shield pops, a short moment where nothing can hit the player again. */
   shieldGrace: 45,

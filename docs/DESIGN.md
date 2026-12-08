@@ -97,7 +97,7 @@ Only gameplay ideas are taken from Mario War. The name, characters, graphics, so
 | Rounds to win | 1, 2, 3, 5 | 2 |
 | CPU players | Fill, Off | Fill |
 | Power-ups | Off, Few, Normal, Many | Normal |
-| CPU difficulty | Easy, Normal, Hard | Normal |
+| CPU difficulty | Easy, Normal, Hard, Expert | Normal |
 | Announcer | On, Off | On |
 | Music | On, Off | On |
 | Screen crunch | On, Off | On |
@@ -155,7 +155,7 @@ Only gameplay ideas are taken from Mario War. The name, characters, graphics, so
 | Power-up | Type | Effect | Duration | Sprite (`Items/Fruits/`) | Weight |
 |---|---|---|---|---|---|
 | Extra life | Passive | +1 life (max 10, the highest Lives setting) | Instant | `Cherries.png` | 1 |
-| Invincibility | Passive | Touching opponents kills them. Immune to stomps and hazards, but not to falling out. | 8 s | `Pineapple.png` + rainbow flash on the player | 1 |
+| Invincibility | Passive | Touching opponents kills them. Immune to stomps and hazards, but not to falling out. | 5 s | `Pineapple.png` + rainbow flash on the player | 0.7 |
 | Double jump | Passive | One extra jump in mid-air (uses the character's *Double Jump* animation) | Until death | `Kiwi.png` | 2 |
 | Shield | Passive | Absorbs one hit. The player bounces away instead of dying. | Until hit, max 15 s | `Melon.png` + bubble outline on the player | 2 |
 | Fireball | Active | Action fires a fireball that bounces along the floor. 3 shots. | Until used up | `Orange.png` | 2 |
@@ -178,18 +178,27 @@ Only gameplay ideas are taken from Mario War. The name, characters, graphics, so
 - A bot produces the **same input as a phone** (left, right, down, jump, action), so bots follow exactly the same rules as humans.
 - **Navigation:** when a level loads, the game builds a map of all platform surfaces and how to move between them: walking, jumping, dropping down, trampolines and wrapping around the edges. The moves are found by running the real physics, so every route on the map can really be taken. The map also records from where each item box can be hit. Bots use this map to find routes.
 - **Behaviors:**
-  - Chase the nearest or weakest opponent and try to get above them.
+  - Chase an opponent and try to get above them: the nearest one, by difficulty the weakest or the leader, preferably one no other bot is after. Leave a player alone for a moment after they come back.
   - Get away when an opponent is above them.
   - Go for item boxes and loose power-ups.
   - Use stored power-ups when an opponent is in range.
-  - Avoid hazards: spikes, and saws where they will be by the time the bot gets there.
-- **Difficulty** changes reaction time and accuracy:
+  - Avoid hazards: spikes, and saws where they will be by the time the bot gets there. Hazards are always in sight, so bots react to them at once, without their reaction delay.
+- **Difficulty** changes reaction time, how often a bot decides, and how many human mistakes it makes (`SKILLS` in `shared/bots.ts`):
 
-| Difficulty | Reaction delay | Behavior |
-|---|---|---|
-| Easy | about 300 ms | Sometimes misjudges jumps, rarely uses items |
-| Normal | about 150 ms | Uses items when the chance looks decent |
-| Hard | about 60 ms | Plans jumps to land on heads and uses items well |
+| | Easy | Normal | Hard | Expert |
+|---|---|---|---|---|
+| Reaction delay | 400 ms | 230 ms | 130 ms | 60 ms |
+| Decides every | 300 ms | 170 ms | 100 ms | 50 ms, and on every landing |
+| Moves come out a bit wrong | 50% | 25% | 10% | never |
+| Doesn't always find the best move | often | sometimes | rarely | never |
+| Notices someone about to land on it | 40% | 70% | 90% | always |
+| Uses a stored power-up when it would hit | late | sometimes late | mostly at once | at once |
+| Notices new power-ups and boxes after | 1 s | 0.5 s | 0.25 s | at once |
+| Cares about power-ups | 30% | 60% | 85% | fully |
+| Goes after | the leader | the nearest | a little the weakest | the weakest |
+| Leaves a player alone after they come back | 4 s | 3 s | 2.5 s | only during spawn protection |
+
+- Each difficulty is meant to be one even step up from the one below. `node scripts/bot-ladder.mjs` plays bots of neighboring difficulties against each other on every level and shows the share of knockouts (after `npm run build`).
 
 - Bots are named "CPU" on the TV and in the HUD.
 - If a human joins during a round, they wait in the lobby list and take over a bot slot at the start of the next round.

@@ -58,7 +58,7 @@ Hit an **item box** from below to break it. A power-up slides out, and you grab 
 | Power-up | Effect |
 |---|---|
 | **Extra life** (cherries) | One more life |
-| **Invincibility** (pineapple) | For 8 seconds you flash in rainbow colors, and touching anyone knocks them out. Stomps, spikes and saws can't hurt you, but falling off the level still can. |
+| **Invincibility** (pineapple) | For 5 seconds you flash in rainbow colors, and touching anyone knocks them out. Stomps, spikes and saws can't hurt you, but falling off the level still can. |
 | **Double jump** (kiwi) | Jump once more in mid-air. It lasts until you lose a life. |
 | **Shield** (melon) | Saves you from one hit: you bounce away instead. It lasts up to 15 seconds. |
 
@@ -116,7 +116,7 @@ In the lobby, your phone shows the settings. They apply to the whole match. The 
 | Rounds to win | 1, 2, 3 or 5 |
 | CPU players | Fill empty places with computer players, or Off (then at least 2 phones are needed) |
 | Power-ups | Off, Few, Normal or Many: how quickly broken item boxes come back |
-| CPU difficulty | Easy, Normal or Hard |
+| CPU difficulty | Easy, Normal, Hard or Expert. Expert makes no mistakes. |
 | Announcer | The voice on or off. The text still shows. |
 | Music | On or off |
 | Screen crunch | The screen shake when someone is knocked out, on or off |

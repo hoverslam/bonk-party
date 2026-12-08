@@ -9,11 +9,16 @@
 // it expects the others to be, and takes the plan with the best outcome: stomping someone first, then the
 // shortest route to its target and being above the others. Plans that get it stomped or touch a hazard
 // (spikes, or a saw where the saw will be by then) lose. Trampolines and falling platforms need nothing
-// special: the plans run with the real physics, and the map is built from it. It sees the others with a delay (its reaction time), which is what the difficulty mostly changes.
+// special: the plans run with the real physics, and the map is built from it.
+//
+// Difficulty: a bot sees the others with a delay (its reaction time) and decides only every so often.
+// Below Expert it also makes human mistakes: moves come out a bit wrong, it doesn't always find the best
+// move, it sometimes doesn't notice someone landing on it, it notices power-ups late and cares less about
+// them, and it leaves players alone for a moment after they come back. Expert plays without any of that.
 
 import type { Player, World } from './game.js';
 import { touchesSaw, touchesSpikes } from './hazards.js';
-import { ITEMS, itemSize, moveItem, moveProjectile, type PowerUp, type Projectile } from './items.js';
+import { ITEMS, itemSize, moveItem, moveProjectile, type Box, type PowerUp, type Projectile } from './items.js';
 import { ARENA_H, ARENA_W, COLS, ROWS, TILE, Tile, isPlatform, isSolid, mod, tileAt, type Level } from './level.js';
 import { PHYSICS, isOutOfArena, spawnBody, stepBody, type Body, type Input } from './physics.js';
 import { Button, SLOT_COUNT, type Difficulty } from './protocol.js';
@@ -28,20 +33,41 @@ export type { Difficulty };
 interface Skill {
   /** Reaction delay: the bot sees the others as they were this many updates ago (6). */
   delay: number;
-  /** Updates between decisions (and on every landing). */
+  /** Updates between decisions. */
   interval: number;
+  /** Also decides again the moment it lands. */
+  thinkOnLanding: boolean;
   /** How far ahead (updates) it predicts the others, so how well it aims for heads. */
   horizon: number;
-  /** Chance that a jump comes out a bit wrong. */
+  /** Chance that a new move comes out a bit wrong: Jump held too long or too short, a turn or stop too early or too late. */
   misjudge: number;
+  /** Random noise on the score of every move (in updates): it doesn't always find the best one. */
+  sloppiness: number;
+  /** Chance per decision of noticing that someone is about to land on its head. */
+  notice: number;
   /** Chance per decision of even considering the stored power-up. */
   useItems: number;
+  /** Updates before it notices a new power-up, or a box that came back. */
+  itemDelay: number;
+  /** How much power-ups and boxes are worth to it (1 = what they are really worth). */
+  itemInterest: number;
+  /** Per life of an opponent, added to how far away they seem: positive hunts the weakest, negative the leader. */
+  huntWeak: number;
+  /** Updates after a player comes back during which it doesn't go after them. */
+  mercy: number;
+  /** Updates added to the way to a player another bot is already after, so bots spread out. */
+  spread: number;
 }
 
 export const SKILLS: Record<Difficulty, Skill> = {
-  easy: { delay: 18, interval: 12, horizon: 24, misjudge: 0.35, useItems: 0.1 }, // about 300 ms, rarely uses items
-  normal: { delay: 9, interval: 6, horizon: 40, misjudge: 0.1, useItems: 0.5 }, // about 150 ms
-  hard: { delay: 4, interval: 3, horizon: 60, misjudge: 0, useItems: 1 }, // about 60 ms, uses items well
+  // About 400 ms reaction time, many mistakes, goes for the leader.
+  easy: { delay: 24, interval: 18, thinkOnLanding: false, horizon: 16, misjudge: 0.5, sloppiness: 40, notice: 0.4, useItems: 0.2, itemDelay: 60, itemInterest: 0.3, huntWeak: -15, mercy: 4 * 60, spread: 60 },
+  // About 230 ms.
+  normal: { delay: 14, interval: 10, thinkOnLanding: false, horizon: 28, misjudge: 0.25, sloppiness: 20, notice: 0.7, useItems: 0.4, itemDelay: 30, itemInterest: 0.6, huntWeak: 0, mercy: 3 * 60, spread: 40 },
+  // About 130 ms, few mistakes, goes a little for the weakest.
+  hard: { delay: 8, interval: 6, thinkOnLanding: true, horizon: 44, misjudge: 0.1, sloppiness: 8, notice: 0.9, useItems: 0.7, itemDelay: 15, itemInterest: 0.85, huntWeak: 20, mercy: 2.5 * 60, spread: 20 },
+  // About 60 ms, no mistakes, hunts the weakest, uses items whenever they hit.
+  expert: { delay: 4, interval: 3, thinkOnLanding: true, horizon: 60, misjudge: 0, sloppiness: 0, notice: 1, useItems: 1, itemDelay: 0, itemInterest: 1, huntWeak: 40, mercy: 0, spread: 0 },
 };
 
 // --- Button plans ---------------------------------------------------------------------------
@@ -103,6 +129,11 @@ export function planInput(p: Plan, t: number): Input {
 
 // --- Running a plan with the real physics -------------------------------------------------------
 
+/** Updates a plan takes if the bot never leaves the ground. */
+function planMoves(p: Plan): number {
+  return Math.max(p.dirFrames < FOREVER ? p.dirFrames : 0, p.jump, 1);
+}
+
 type Outcome = 'land' | 'kill' | 'death' | 'timeout' | 'pickup' | 'box';
 
 interface SimResult {
@@ -120,7 +151,7 @@ type Check = (b: Body, t: number) => 'kill' | 'death' | 'pickup' | 'box' | null;
  */
 function simulate(level: Level, start: Body, p: Plan, offset: number, maxFrames: number, check?: Check): SimResult {
   const b = { ...start };
-  const moves = Math.max(p.dirFrames < FOREVER ? p.dirFrames : 0, p.jump, 1);
+  const moves = planMoves(p);
   let airborne = !b.onGround;
   for (let t = 1; t <= maxFrames; t++) {
     stepBody(level, b, planInput(p, offset + t - 1));
@@ -288,6 +319,8 @@ interface Seen {
   invulnerable: number;
   star: number;
   stunned: number;
+  /** Updates since the player became alive (came back). */
+  since: number;
 }
 
 /** A predicted position of another player. */
@@ -307,6 +340,8 @@ interface Opponent {
   invulnerable: number;
   star: number;
   lives: number;
+  /** Updates since they came back (as far as the bot knows). */
+  since: number;
 }
 
 /** Predicted positions of a moving thing (power-up or projectile), index = updates from now. */
@@ -323,6 +358,8 @@ interface BotState {
   t: number;
   nextThink: number;
   wasOnGround: boolean;
+  /** The bot has been in the air since the plan started. */
+  airborne: boolean;
   target: number | null;
   wanderNode: number;
   wanderUntil: number;
@@ -365,6 +402,7 @@ export class Bots {
       t: 0,
       nextThink: 0,
       wasOnGround: false,
+      airborne: false,
       target: null,
       wanderNode: -1,
       wanderUntil: 0,
@@ -397,6 +435,7 @@ export class Bots {
               invulnerable: p.invulnerable,
               star: p.star,
               stunned: p.stunned,
+              since: p.stateTicks,
             }
           : null,
       ),
@@ -408,12 +447,21 @@ export class Bots {
     if (me.state !== 'alive') {
       bot.plan = IDLE;
       bot.t = 0;
+      bot.airborne = false;
       bot.nextThink = 0;
       return { held: 0, jumpPressed: false };
     }
     const landed = me.body.onGround && !bot.wasOnGround;
     bot.wasOnGround = me.body.onGround;
-    if (this.tick >= bot.nextThink || landed) {
+    // A plan is over when the bot lands, or is done walking: then it lets go of the buttons, as the
+    // plan's score assumed (simulate). Holding on until the next decision can run it into spikes.
+    if (!me.body.onGround) bot.airborne = true;
+    else if (bot.airborne || bot.t >= planMoves(bot.plan)) {
+      bot.plan = IDLE;
+      bot.t = 0;
+      bot.airborne = false;
+    }
+    if (this.tick >= bot.nextThink || (landed && this.skill.thinkOnLanding) || this.surprised(world, me.slot) || this.endangered(world, me, bot)) {
       this.think(world, me, bot);
       bot.nextThink = this.tick + this.skill.interval;
     }
@@ -426,31 +474,62 @@ export class Bots {
     return input;
   }
 
+  /**
+   * Did the last update end what the plan was scored for: bouncing off someone's head, taking a power-up,
+   * hitting a box? Plans are only scored up to there, so the bot decides again.
+   */
+  private surprised(world: World, slot: number): boolean {
+    return world.events.some(
+      (e) => (e.type === 'stomp' && e.killer === slot) || ((e.type === 'bounce' || e.type === 'pickup' || e.type === 'boxHit') && e.slot === slot),
+    );
+  }
+
+  /**
+   * Is the current plan running into spikes or a saw (or standing where a saw will come)? Hazards
+   * are always in plain sight and saws keep to their routes, so the bot sees that at once,
+   * without its reaction delay, and decides again before its next turn.
+   */
+  private endangered(world: World, me: Player, bot: BotState): boolean {
+    const danger = this.danger(world, me);
+    const r = simulate(world.level, me.body, bot.plan, bot.t, 60, danger);
+    return r.outcome === 'death' || (r.outcome === 'land' && this.sawComing(world.level, r, danger));
+  }
+
   /** Picks the plan with the best outcome from here. */
   private think(world: World, me: Player, bot: BotState): void {
+    const { skill } = this;
     const opponents = this.predict(bot.slot);
     const items = this.trackItems(world);
     const shots = this.trackShots(world, bot.slot);
     const goal = this.chooseGoal(world, me, bot, opponents);
-    const check = this.meetings(world, me, opponents, items, shots);
+    // Sometimes it doesn't see that someone is about to land on it.
+    const aware = skill.notice >= 1 || this.random() < skill.notice;
+    const check = this.meetings(world, me, opponents, items, shots, aware);
     const level = world.level;
     const holdingJump = (planInput(bot.plan, Math.max(0, bot.t - 1)).held & Button.Jump) !== 0;
-    const value = (kind: PowerUp | null) => (kind ? this.itemValue(me, kind) : 0);
+    const value = (kind: PowerUp | null) => (kind ? this.itemValue(me, kind) * skill.itemInterest : 0);
     const pickedUp = (r: SimResult) => value(items.find((i) => touchesTrack(level, r.body, i, r.frames))?.kind ?? null);
 
     const danger = this.danger(world, me);
-    const evaluate = (p: Plan, offset: number) => this.cost(level, me, p, offset, goal, opponents, check, danger, pickedUp);
-    let best = { plan: bot.plan, offset: bot.t, cost: evaluate(bot.plan, bot.t) - KEEP_PLAN };
+    const noise = () => (skill.sloppiness > 0 ? this.random() * skill.sloppiness : 0);
+    const evaluate = (p: Plan, offset: number) => this.cost(level, me, p, offset, goal, opponents, check, danger, pickedUp) + noise();
+    // A sloppy bot also sticks to what it was doing longer, so it doesn't dither.
+    let best = { plan: bot.plan, offset: bot.t, cost: evaluate(bot.plan, bot.t) - KEEP_PLAN - skill.sloppiness / 2 };
     for (const p of me.body.onGround ? GROUND_PLANS : airPlans(holdingJump, me.body.airJumpsLeft > 0)) {
       const cost = evaluate(p, 0);
       if (cost < best.cost) best = { plan: p, offset: 0, cost };
     }
-    if (me.item && me.cooldown === 0 && this.random() < this.skill.useItems) bot.action = this.shouldUse(world, me, opponents);
+    if (me.item && me.cooldown === 0 && this.random() < skill.useItems) bot.action = this.shouldUse(world, me, opponents);
 
     let chosen = best.plan;
-    if (best.offset === 0 && chosen.press && this.random() < this.skill.misjudge) chosen = this.misjudge(chosen);
+    if (best.offset === 0 && skill.misjudge > 0 && this.random() < skill.misjudge) {
+      // A mistake, not a suicide: if the move gone wrong would kill it, it does the move right.
+      const wrong = this.misjudge(chosen);
+      if (simulate(level, me.body, wrong, 0, 120, check).outcome !== 'death') chosen = wrong;
+    }
     bot.plan = chosen;
     bot.t = best.offset;
+    if (best.offset === 0) bot.airborne = !me.body.onGround;
   }
 
   /**
@@ -473,7 +552,7 @@ export class Bots {
       // Only go for it if the plan is safe even when it doesn't work out (the opponent or item moves).
       if (simulate(level, me.body, p, offset, 120, danger).outcome === 'death') return DEATH;
       if (r.outcome === 'kill') return KILL + r.frames;
-      if (r.outcome === 'box') return (me.item ? BOX / 3 : BOX) + r.frames;
+      if (r.outcome === 'box') return (me.item ? BOX / 3 : BOX) * this.skill.itemInterest + r.frames;
       return r.frames - pickedUp(r);
     }
     if (r.outcome === 'death') return DEATH - r.frames;
@@ -529,9 +608,9 @@ export class Bots {
     }
   }
 
-  /** Where the loose power-ups will slide in the next updates. */
+  /** Where the loose power-ups it has noticed will slide in the next updates. */
   private trackItems(world: World): Track[] {
-    return world.items.map((item) => {
+    return world.items.filter((item) => item.ticks >= this.skill.itemDelay).map((item) => {
       const m = { ...item };
       const path: Track['path'] = [];
       for (let t = 0; t <= 120; t++) {
@@ -614,7 +693,7 @@ export class Bots {
    * Detects, during a simulated plan: stomping an opponent or being stomped, touching while someone
    * is invincible, being hit by a projectile, taking a power-up, hitting an item box.
    */
-  private meetings(world: World, me: Player, opponents: Opponent[], items: Track[], shots: Track[]): Check {
+  private meetings(world: World, me: Player, opponents: Opponent[], items: Track[], shots: Track[], aware: boolean): Check {
     const level = world.level;
     const { wrapX, wrapY } = level;
     const danger = this.danger(world, me);
@@ -633,13 +712,13 @@ export class Bots {
           if (!theySafe) return 'kill';
           continue;
         }
-        if (g.vy > 0 && wrapDelta(g.prevY, b.prevY, ARENA_H, wrapY) - H >= -STOMP_TOLERANCE && !safe) return 'death';
+        if (aware && g.vy > 0 && wrapDelta(g.prevY, b.prevY, ARENA_H, wrapY) - H >= -STOMP_TOLERANCE && !safe) return 'death';
       }
       if (!safe) for (const s of shots) if (touchesTrack(level, b, s, t)) return 'death';
       for (const i of items) if (touchesTrack(level, b, i, t) && this.itemValue(me, i.kind) > 0) return 'pickup';
       if (b.bumped) {
         const { col, row } = b.bumped;
-        if (world.boxes.some((box) => box.col === col && box.row === row && box.state === 'idle')) return 'box';
+        if (world.boxes.some((box) => box.col === col && box.row === row && this.noticed(box))) return 'box';
       }
       return null;
     };
@@ -675,14 +754,15 @@ export class Bots {
         stepBody(level, b, s.stunned - t > 0 ? none : input); // stunned: can't move (5.2)
       }
       path.push({ x: b.x, y: b.y, prevY: b.prevY, vy: b.vy, onGround: b.onGround });
-      opponents.push({ slot, path, invulnerable: s.invulnerable - age, star: s.star - age, lives: s.lives });
+      opponents.push({ slot, path, invulnerable: s.invulnerable - age, star: s.star - age, lives: s.lives, since: s.since + age });
     }
     return opponents;
   }
 
   /**
-   * The node to head for: below the chosen opponent (nearest, weakest), a power-up or an item box
-   * worth the trip, or a random place if nobody is around.
+   * The node to head for: below the chosen opponent (nearest, and by difficulty the weakest or the
+   * leader, preferring one no other bot is after), a power-up or an item box worth the trip, or a
+   * random place if nobody is around.
    */
   private chooseGoal(world: World, me: Player, bot: BotState, opponents: Opponent[]): number {
     const here = nodeUnder(this.map, me.body);
@@ -694,23 +774,27 @@ export class Bots {
     const consider = (slot: number | null, node: number, score: number) => {
       if (node >= 0 && (!best || score < best.score)) best = { slot, node, score };
     };
+    const { huntWeak, mercy, spread, itemDelay, itemInterest } = this.skill;
     for (const o of opponents) {
       if (o.star > 30 && me.star <= 0) continue; // never chase an invincible player
-      let score = time(nodeUnder(this.map, ghostBody(o.path[0]!))) + 40 * o.lives;
+      if (o.since < mercy) continue; // just came back: leave them alone for a moment
+      let score = time(nodeUnder(this.map, ghostBody(o.path[0]!))) + huntWeak * o.lives;
       if (o.invulnerable > 30) score += 60;
       if (o.slot === bot.target) score -= 30;
+      if (spread > 0 && this.bots.some((b) => b !== bot && b.target === o.slot && world.players[b.slot]?.state === 'alive')) score += spread;
       consider(o.slot, nodeUnder(this.map, ghostBody(o.path[0]!)), score);
     }
     if (me.star <= 60) {
       for (const item of world.items) {
+        if (item.ticks < itemDelay) continue;
         const node = this.nodeBelow(item.x + ITEMS.itemSize / 2, item.y + ITEMS.itemSize - 1);
         const t = time(node);
-        if (t < ITEMS.itemLifetime - item.ticks) consider(null, node, t + 100 - this.itemValue(me, item.kind));
+        if (t < ITEMS.itemLifetime - item.ticks) consider(null, node, t + 100 - this.itemValue(me, item.kind) * itemInterest);
       }
       for (const box of world.boxes) {
-        if (box.state !== 'idle') continue;
+        if (!this.noticed(box)) continue;
         // Go where a jump (or a trampoline) reaches it: the nearest of those places.
-        for (const node of this.map.boxFrom.get(`${box.col},${box.row}`) ?? []) consider(null, node, time(node) + 100 - (me.item ? 50 : 200));
+        for (const node of this.map.boxFrom.get(`${box.col},${box.row}`) ?? []) consider(null, node, time(node) + 100 - (me.item ? 50 : 200) * itemInterest);
       }
     }
     const chosen = best as { slot: number | null; node: number; score: number } | null;
@@ -726,6 +810,11 @@ export class Bots {
     return bot.wanderNode;
   }
 
+  /** An item box that can be hit and has been there long enough for the bot to notice it. */
+  private noticed(box: Box): boolean {
+    return box.state === 'idle' && box.ticks >= this.skill.itemDelay;
+  }
+
   /** The node at or below a point (straight down), or -1. */
   private nodeBelow(x: number, y: number): number {
     const b = spawnBody(0, 0);
@@ -734,12 +823,12 @@ export class Bots {
     return nodeUnder(this.map, b);
   }
 
-  /** The same jump, a bit off: held too long or too short, turned too early or too late. */
+  /** The same move, a bit off: Jump held too long or too short, turned or stopped too early or too late. */
   private misjudge(p: Plan): Plan {
     const off = (n: number) => Math.round((this.random() * 2 - 1) * n);
     return {
       ...p,
-      jump: Math.max(1, p.jump + off(6)),
+      jump: p.jump > 0 ? Math.max(1, p.jump + off(6)) : 0,
       dirFrames: p.dirFrames >= FOREVER ? p.dirFrames : Math.max(0, p.dirFrames + off(8)),
     };
   }
