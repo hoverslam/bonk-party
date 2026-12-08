@@ -1,8 +1,7 @@
 {
   "name": "Sawmill",
-  "background": "Yellow",
-  "terrain": "stone",
-  "platforms": "chain",
+  "theme": "grassland",
+  "background": "forest",
   "music": "level5",
   "wrapX": true,
   "wrapY": false,

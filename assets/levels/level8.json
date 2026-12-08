@@ -1,8 +1,7 @@
 {
   "name": "Crumble Bridge",
-  "background": "Purple",
-  "terrain": "stone",
-  "platforms": "chain",
+  "theme": "desert",
+  "background": "red-rocks",
   "music": "level8",
   "wrapX": true,
   "wrapY": false,

@@ -7,12 +7,12 @@ import { ITEMS, itemSize, type PowerUp } from '../../shared/items.js';
 import { ARENA_H, ARENA_W, COLS, ROWS, TILE, Tile, tileAt, type Level } from '../../shared/level.js';
 import { PHYSICS, UPDATES_PER_SECOND, type Pose } from '../../shared/physics.js';
 import { SLOT_COLORS } from '../common/slots.js';
-import { loadImage, loadSheet, spriteUrl, type Manifest, type Sheet } from './assets.js';
+import { loadImage, loadSheet, loadTheme, spriteUrl, themeUrl, type Manifest, type Sheet } from './assets.js';
 import { ITEM_BLINK_FROM, RING_LIFETIME, type Effects } from './effects.js';
 import type { PixelFont } from './font.js';
 import { drawBackground } from './screens.js';
 import { WIDTH } from './stage.js';
-import { THEME, darkBackground, rgba, withGlow } from './theme.js';
+import { THEME, darkBackground, darkScene, rgba, withGlow } from './theme.js';
 
 /** Where the 672 x 480 arena sits on the 960 x 540 canvas: centered, x 144 to 816. */
 export const ARENA_X = (WIDTH - ARENA_W) / 2;
@@ -41,27 +41,55 @@ export interface Sprites {
 
 export interface ArenaGfx {
   level: Level;
-  background: HTMLImageElement;
+  /** Darkened: a theme's picture at the arena's size (scene), or a tile that scrolls (11.6, 11.7). */
+  background: HTMLCanvasElement;
+  scene: boolean;
   /** Terrain, platforms, spikes and the saws' chains: everything that doesn't move, drawn once when the level loads. */
   tiles: HTMLCanvasElement;
 }
 
+/** How a level looks: its theme's ground, platforms and background, or the level's own (11.7). */
+interface Look {
+  terrain: string;
+  platforms: string;
+  backgroundUrl: string;
+  scene: boolean;
+}
+
+async function lookOf(manifest: Manifest, level: Level): Promise<Look> {
+  const data = level.data;
+  const theme = data.theme ? await loadTheme(data.theme) : null;
+  if (data.theme && !theme) console.warn(`Level "${data.name}": theme "${data.theme}" not found`);
+  const terrain = data.terrain ?? theme?.terrain ?? 'grass';
+  const platforms = data.platforms ?? theme?.platforms ?? 'wood';
+  const picture = theme?.backgrounds[data.background];
+  if (data.theme && picture) return { terrain, platforms, backgroundUrl: themeUrl(data.theme, picture), scene: true };
+  const tile = manifest.backgrounds[data.background] ?? manifest.backgrounds.Blue!;
+  return { terrain, platforms, backgroundUrl: spriteUrl(manifest, tile), scene: false };
+}
+
 export async function loadArena(manifest: Manifest, level: Level): Promise<ArenaGfx> {
-  const bgFile = manifest.backgrounds[level.data.background] ?? manifest.backgrounds.Blue!;
+  const look = await lookOf(manifest, level);
   const [background, terrain, spikes, chain] = await Promise.all([
-    loadImage(spriteUrl(manifest, bgFile)),
+    loadImage(look.backgroundUrl),
     loadImage(spriteUrl(manifest, manifest.terrain.file)),
     loadSheet(manifest, manifest.sprites.spikes!),
     loadSheet(manifest, manifest.sprites.sawChain!),
   ]);
-  return { level, background, tiles: renderTiles(manifest, level, terrain, spikes, chain) };
+  return {
+    level,
+    background: look.scene ? darkScene(background, ARENA_W, ARENA_H) : darkBackground(background),
+    scene: look.scene,
+    tiles: renderTiles(manifest, level, look, terrain, spikes, chain),
+  };
 }
 
 /**
  * Ground tiles are drawn as 2 x 2 pieces of 16 px from the style's 3 x 3 block, picked from the
- * neighbours: an edge where the neighbour is not ground. One-way platforms are a 16 x 5 strip with ends.
+ * neighbours: an edge where the neighbour is not ground. A block style draws its 32 x 32 block whole
+ * on every tile. One-way platforms are a 16 x 5 strip with ends.
  */
-function renderTiles(manifest: Manifest, level: Level, terrain: HTMLImageElement, spikes: Sheet, chain: Sheet): HTMLCanvasElement {
+function renderTiles(manifest: Manifest, level: Level, look: Look, terrain: HTMLImageElement, spikes: Sheet, chain: Sheet): HTMLCanvasElement {
   const canvas = document.createElement('canvas');
   canvas.width = ARENA_W;
   canvas.height = ARENA_H;
@@ -83,8 +111,8 @@ function renderTiles(manifest: Manifest, level: Level, terrain: HTMLImageElement
   }
 
   const cell = manifest.terrain.cell;
-  const style = manifest.terrain.styles[level.data.terrain] ?? manifest.terrain.styles.grass!;
-  const strip = manifest.terrain.platformStyles[level.data.platforms] ?? manifest.terrain.platformStyles.wood!;
+  const style = manifest.terrain.styles[look.terrain] ?? manifest.terrain.styles.grass!;
+  const strip = manifest.terrain.platformStyles[look.platforms] ?? manifest.terrain.platformStyles.wood!;
   const ground = (c: number, r: number) => tileAt(level, c, r) === Tile.Solid;
   const platform = (c: number, r: number) => tileAt(level, c, r) === Tile.OneWay;
 
@@ -93,7 +121,9 @@ function renderTiles(manifest: Manifest, level: Level, terrain: HTMLImageElement
       const tile = tileAt(level, c, r);
       const x = c * TILE;
       const y = r * TILE;
-      if (tile === Tile.Solid) {
+      if (tile === Tile.Solid && style.block) {
+        ctx.drawImage(terrain, style.col * cell, style.row * cell, TILE, TILE, x, y, TILE, TILE);
+      } else if (tile === Tile.Solid) {
         for (const qy of [0, 1]) {
           for (const qx of [0, 1]) {
             const px = qx === 0 ? (ground(c - 1, r) ? 1 : 0) : ground(c + 1, r) ? 1 : 2;
@@ -139,7 +169,8 @@ export function drawArena(ctx: CanvasRenderingContext2D, gfx: ArenaGfx, sprites:
   ctx.beginPath();
   ctx.rect(ARENA_X, ARENA_Y, ARENA_W, ARENA_H);
   ctx.clip();
-  drawBackground(ctx, darkBackground(gfx.background), time);
+  if (gfx.scene) ctx.drawImage(gfx.background, ARENA_X, ARENA_Y);
+  else drawBackground(ctx, gfx.background, time);
   ctx.translate(ARENA_X, ARENA_Y);
 
   // Screen crunch (3.6): squash vertically around the middle and shake. The POW shockwave only shakes.

@@ -56,7 +56,9 @@
       "autumn": { "col": 6, "row": 4 },
       "candy":  { "col": 6, "row": 8 },
       "stone":  { "col": 0, "row": 0 },
-      "jade":   { "col": 0, "row": 8 }
+      "jade":   { "col": 0, "row": 8 },
+      "woodframe": { "col": 0, "row": 4 },
+      "clay":   { "col": 13, "row": 1, "block": true }
     },
     "platformHeight": 5,
     "platformStyles": {

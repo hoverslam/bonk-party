@@ -11,9 +11,8 @@ This is Level 5, *Sawmill* (`assets/levels/level5.json`):
 ```json
 {
   "name": "Sawmill",
-  "background": "Yellow",
-  "terrain": "stone",
-  "platforms": "chain",
+  "theme": "grassland",
+  "background": "forest",
   "music": "level5",
   "wrapX": true,
   "wrapY": false,
@@ -46,9 +45,10 @@ This is Level 5, *Sawmill* (`assets/levels/level5.json`):
 | Field | Type | Required | Description |
 |---|---|---|---|
 | `name` | text | yes | The level's name. Players see it when the host picks a level on their phone. |
-| `background` | text | yes | The background picture. Use one of `Blue`, `Brown`, `Gray`, `Green`, `Purple` or `Yellow`. Any other value falls back to `Blue`. |
-| `terrain` | text | yes | How solid ground (`#`) looks. See [Terrain styles](#terrain-styles). Any other value falls back to `grass`. |
-| `platforms` | text | yes | How one-way platforms (`=`) look. See [Platform styles](#platform-styles). Any other value falls back to `wood`. |
+| `theme` | text | no | The level's look: the name of a folder in `assets/themes/`. It sets the ground and platforms and lists the backgrounds to pick from. See [Themes](#themes). |
+| `background` | text | yes | With a theme: one of the theme's backgrounds, for example `hills`. Without a theme: one of the background tiles `Blue`, `Brown`, `Gray`, `Green`, `Purple` or `Yellow`. Any other value falls back to the `Blue` tile. |
+| `terrain` | text | without a theme | How solid ground (`#`) looks. See [Terrain styles](#terrain-styles). With a theme, leave it out to use the theme's, or set it to change it. Any unknown value falls back to `grass`. |
+| `platforms` | text | without a theme | How one-way platforms (`=`) look. See [Platform styles](#platform-styles). With a theme, leave it out to use the theme's, or set it to change it. Any unknown value falls back to `wood`. |
 | `music` | text | yes | The music played during the level. It must be a key from `assets/music/music.json`, for example `level1` to `level5`. If the key doesn't exist, the level plays with no music. |
 | `wrapX` | `true` / `false` | yes | `true`: a player who leaves on the left or right comes back on the other side. `false`: the left and right edges are walls. |
 | `wrapY` | `true` / `false` | yes | `true`: a player who falls out at the bottom comes back in at the top, and the other way round. `false`: falling out at the bottom kills, and the area above the screen is open air. |
@@ -98,6 +98,33 @@ Each entry in `saws` describes one saw:
 - The game draws chain dots along the path, so players can see where the saw goes.
 - Every `*` needs exactly one saw that starts there, and every saw must start at a `*`. If they don't match, the level doesn't load.
 
+### Themes
+
+A theme is a folder in `assets/themes/` with a `theme.json` and its background pictures. The built-in themes:
+
+| `theme` | Ground | Platforms | `background` |
+|---|---|---|---|
+| `grassland` | `grass` | `wood` | `hills`, `clouds`, `forest` |
+| `desert` | `clay` | `wood` | `pyramids`, `red-rocks` |
+| `castle` | `stone` | `chain` | `castle`, `castle-hall` |
+| `underground` | `woodframe` | `chain` | `mine`, `lava` |
+
+**Making your own theme:** make a folder, for example `assets/themes/snow/`, put the background pictures in it, and write a `theme.json`:
+
+```json
+{
+  "name": "Snow",
+  "terrain": "stone",
+  "platforms": "gold",
+  "backgrounds": { "peaks": "peaks.png", "forest": "snowy-forest.png" }
+}
+```
+
+- `terrain` and `platforms` are any of the styles below.
+- `backgrounds` maps the names levels use to the picture files in the folder. A level then uses `"theme": "snow"` and `"background": "peaks"`.
+- Pictures are scaled up by a whole number until they cover the arena, and centered. Small pixel-art pictures look best. Avoid ledges or islands in the middle of a picture: players try to stand on them.
+- The game darkens the picture a little so the players stand out.
+
 ### Terrain styles
 
 | `terrain` | Look |
@@ -107,8 +134,8 @@ Each entry in `saws` describes one saw:
 | `candy` | Pink frosting on sandy dirt |
 | `stone` | Grey stone blocks |
 | `jade` | Dark green stone blocks |
-
-The built-in levels all use `stone` with `chain` platforms, so the only strong colors in the arena are the players' colors.
+| `woodframe` | Wooden frame |
+| `clay` | Red clay blocks, every tile one whole block |
 
 ### Platform styles
 

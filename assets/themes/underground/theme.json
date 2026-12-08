@@ -1,0 +1,9 @@
+{
+  "name": "Underground",
+  "terrain": "woodframe",
+  "platforms": "chain",
+  "backgrounds": {
+    "mine": "mine.png",
+    "lava": "lava.png"
+  }
+}
