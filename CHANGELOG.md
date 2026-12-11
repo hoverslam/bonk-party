@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.1.1](https://github.com/hoverslam/bonk-party/compare/v1.1.0...v1.1.1) (2026-12-11)
+
+
+### Bug Fixes
+
+* quieter sound effects compared to the music ([#6](https://github.com/hoverslam/bonk-party/issues/6)) ([f11506b](https://github.com/hoverslam/bonk-party/commit/f11506bceb84c4b57f42f61a4e3c4b5320ec4b0d))
+
 ## [1.1.0](https://github.com/hoverslam/bonk-party/compare/v1.0.0...v1.1.0) (2026-12-08)
 
 
