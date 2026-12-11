@@ -17,6 +17,12 @@ A party game for up to four players on one screen: jump on each other's heads un
 
 **How to play:** [docs/PLAYING.md](docs/PLAYING.md). **How it's built:** [docs/DESIGN.md](docs/DESIGN.md). **What changed:** [CHANGELOG.md](CHANGELOG.md). **Contributing:** [CONTRIBUTING.md](CONTRIBUTING.md).
 
+## Live demo
+
+Try it at **https://bonk-party-latest.onrender.com/**
+
+The demo is only there to show what the game looks like. It runs on a small free server, so don't use it for real game nights: run your own copy as described below.
+
 ## Running it
 
 ### With Docker
