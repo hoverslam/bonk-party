@@ -1,6 +1,6 @@
 {
   "name": "bonk-party",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "private": true,
   "description": "Up to four players stomp on each other's heads. TV runs the game, phones are the controllers.",
   "type": "module",
