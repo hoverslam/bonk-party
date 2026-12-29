@@ -3,7 +3,7 @@
 # Stage 1: compile the TypeScript and compress the code and JSON files (DESIGN.md 12.6).
 # It runs on the build machine's own platform: its output is plain JS and JSON, the same for
 # every platform, so an arm64 image needs no slow emulation.
-FROM --platform=$BUILDPLATFORM node:22-alpine@sha256:2dcba0c1231f6aeb65339ab6c76a46f4c1e5f697de5a48243abdcbf50edbc498 AS build
+FROM --platform=$BUILDPLATFORM node:22-alpine@sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400 AS build
 WORKDIR /src
 COPY package.json package-lock.json ./
 RUN npm ci --no-audit --no-fund
@@ -18,7 +18,7 @@ COPY assets ./assets
 RUN node scripts/compress.mjs dist assets
 
 # Stage 2: only the compiled files and the assets. No runtime dependencies.
-FROM node:22-alpine@sha256:2dcba0c1231f6aeb65339ab6c76a46f4c1e5f697de5a48243abdcbf50edbc498
+FROM node:22-alpine@sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400
 ENV NODE_ENV=production \
     PORT=8080
 WORKDIR /app
